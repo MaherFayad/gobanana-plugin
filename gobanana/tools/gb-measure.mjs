@@ -1,6 +1,7 @@
-// gb-tools v15: the fetch tag.
+// gb-tools v16: the fetch tag.
 // gb-measure: a draft's accessibility floor and content honesty at the brief's viewports, FAIL and WARN.
 //   node gb-measure.mjs <file.html|url> [--lint] [--data worst] [--tokens t.json] [--languages en] [--out dir] [--viewport 390x844] [--states a,b] [--taste-allows id] [--landing] [--subject words|none] [--json]
+//   [--artboard 1920x1080 [--display-width 390]]: a static artboard
 // Flags and checks: measure-script.
 // Adapted from taste-skill scripts/inspect.mjs and scripts/lib/rules.mjs (MIT, github.com/Leonxlnx/taste-skill).
 import { guard } from './gb-guard.mjs';
@@ -21,22 +22,25 @@ flag('work'); flag('phone'); const asJson = flag('json'), lint = flag('lint'), d
 const landing = flag('landing') || tokens?.landing === true;
 const kebab = (s) => String(s).trim().replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/[\s_]+/g, '-').toLowerCase();
 const vpArg = []; for (let v; (v = opt('viewport')) !== null;) vpArg.push(v);
+const abArg = opt('artboard'), dwArg = opt('display-width'), abM = abArg == null ? null : /^(\d{3,4})x(\d{3,4})$/.exec(abArg);
+if ((abArg != null && !abM) || (dwArg != null && !(+dwArg >= 100 && +dwArg <= 4000))) { console.error('--artboard takes WIDTHxHEIGHT (1920x1080), --display-width the px it is shown at (390)'); process.exit(2); }
+const artboard = abM ? { w: +abM[1], h: +abM[2], display: dwArg != null ? +dwArg : +abM[1] === 1080 ? 390 : +abM[1] } : null;
 const stateIds = list(opt('states')).map(kebab).filter((s) => !/^(default|idle|hover|focus|focus-visible|active|pressed|moving|dragging)$/.test(s)), target = args[0] && args[0] + (dv ? '?data=' + dv : '');
 const usage = () => { console.error('usage: node gb-measure.mjs <file.html|url>; every flag: the comment at the top of this file'); process.exit(2); };
 if (!target && !languages.every((l) => urlFor[l])) usage();
 const nearTokens = (src) => { try { if (/^https?:/.test(src)) return null; const fp = src.startsWith('file:') ? fileURLToPath(src.split('?')[0]) : resolve(src.split('?')[0]); return JSON.parse(readFileSync(join(dirname(fp), 'tokens.json'), 'utf8')); } catch { return null; } };
 const vpList = (v) => (Array.isArray(v) ? v : [v]).flatMap((x) => String(x || '').split(',')).map((s) => s.trim()).filter(Boolean);
 const vpRaw = vpArg.length ? vpList(vpArg) : vpList(tokens?.viewports ?? (target ? nearTokens(target)?.viewports : null));
-const viewports = vpRaw.map((s) => { const m = /^(\d{3,4})x(\d{3,4})$/.exec(s); if (!m) { console.error(`--viewport takes WIDTHxHEIGHT, for example 390x844 (got "${s}")`); process.exit(2); } return [+m[1], +m[2]]; }).sort((a, b) => a[0] - b[0]);
+const viewports = artboard ? [[artboard.w, artboard.h]] : vpRaw.map((s) => { const m = /^(\d{3,4})x(\d{3,4})$/.exec(s); if (!m) { console.error(`--viewport takes WIDTHxHEIGHT, for example 390x844 (got "${s}")`); process.exit(2); } return [+m[1], +m[2]]; }).sort((a, b) => a[0] - b[0]);
 if (!viewports.length) viewports.push([390, 844], [1440, 900]);
 const [mainW, mainH] = viewports[viewports.length - 1]; // the widest view: mechanic, focus, reduced motion and the server's numbers
 const req = createRequire(import.meta.url), gbDir = join(process.env.TMPDIR || '/tmp', 'gb'), noRender = join(gbDir, '.gb-norender');
 const cannot = (e) => { try { mkdirSync(gbDir, { recursive: true }); writeFileSync(noRender, `${new Date().toISOString()} ${String(e?.message || e).split('\n')[0]}\n`); } catch {} console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}\nMarked ${noRender}. Show the draft only with every visual item "not checked".`); process.exit(3); };
 let pw; try { try { pw = req('playwright'); } catch { pw = createRequire(join(execSync('npm root -g').toString().trim(), '_'))('playwright'); } } catch (e) { cannot(e); }
 
-function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 1440, subject = '', noSlot = false }) {
+function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 1440, subject = '', noSlot = false, artboard = null }) {
 	const gcs = (e, p) => getComputedStyle(e, p), bcr = (e) => e.getBoundingClientRect(), qsa = (q) => document.body.querySelectorAll(q), qda = (q) => document.querySelectorAll(q);
-	const W = innerWidth, H = innerHeight, mobile = W < 640, out = [], add = (level, id, msg) => out.push({ level, id, msg });
+	const AB = artboard, W = innerWidth, H = innerHeight, mobile = !AB && W < 640, k = AB ? AB.display / W : 1, out = [], add = (level, id, msg) => out.push({ level, id, msg });
 	const html = document.documentElement, ar = /^ar/.test(html.lang), rtl = gcs(html).direction === 'rtl';
 	const cx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
 	const rgba = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#0000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
@@ -88,7 +92,7 @@ function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 
 	}
 	const T = [...map.values()], shown = T.filter((e) => e.op >= 0.1), total = T.reduce((a, e) => a + e.text.length, 0) || 1;
 	const fold = shown.filter((e) => e.rects.some((r) => onFirst(r, e.el)));
-	const ov = html.scrollWidth - W; if (ov > 1) {
+	const ov = html.scrollWidth - W; if (ov > 1 && !AB) { // an artboard: artboard-clipped says what is cut
 		const clipX = (a) => { for (; a && a !== document.body && a !== html; a = a.parentElement) { const cs = gcs(a), b = bcr(a); if ((/hidden|clip/.test(cs.overflowX) || /paint|strict|content/.test(cs.contain)) && b.left >= -1 && b.right <= W + 1) return true; } return false; }, wide = [];
 		for (const e of qsa('*')) { if (e.closest('.gb-switch')) continue; const r = bcr(e);
 			for (const ps of ['', '::before', '::after']) { let L = r.left, R = r.right;
@@ -112,9 +116,10 @@ function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 
 	const body = share(prosey), labelPx = share((e) => words(e) >= 1), big = Math.max(...shown.map((e) => e.size), 0);
 	const bodyFloor = ar || want === 'ar' ? 17 : 16;
 	const setBy = () => { const m = new Map(); for (const e of shown) if (!vizLab(e) && bsz(e) === body && prosey(e)) m.set(sel(e.el), (m.get(sel(e.el)) || 0) + e.text.length); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k).join(', '); };
-	if (body && body < bodyFloor) add('FAIL', 'body-size', `running text (blocks of 6 words or more) is set at ${body}px, by ${setBy()}; body is ${bodyFloor}px or more (${bodyFloor === 17 ? 'Arabic' : 'English'}), labels and data may stay at 14px when the running text is body size`);
-	const pxs = (e) => `${Math.round(e.px * 10) / 10}px${e.px !== e.size ? ` (${e.size}px scaled)` : ''}`;
-	const tiny = shown.filter((e) => e.px < 13.9 && e.text.trim().length >= 2 && !e.el.closest('sup, sub'));
+	const shownPx = (v) => (v == null ? v : AB ? Math.round(v * k * 10) / 10 : v), bodyAt = shownPx(body), atW = AB ? `, ${bodyAt}px as shown ${AB.display}px wide` : '';
+	if (body && bodyAt < bodyFloor) add('FAIL', 'body-size', `running text (blocks of 6 words or more) is set at ${body}px${atW}, by ${setBy()}; body is ${bodyFloor}px or more (${bodyFloor === 17 ? 'Arabic' : 'English'}), labels and data may stay at 14px when the running text is body size`);
+	const pxs = (e) => `${Math.round(e.px * 10) / 10}px${e.px !== e.size ? ` (${e.size}px scaled)` : ''}${AB ? `, ${Math.round(e.px * k * 10) / 10}px as shown ${AB.display}px wide` : ''}`;
+	const tiny = shown.filter((e) => e.px * k < 13.9 && e.text.trim().length >= 2 && !e.el.closest('sup, sub'));
 	if (tiny.length) add('FAIL', 'small-text', `${tiny.length} text block(s) read under 14px as rendered: ${tiny.slice(0, 3).map((e) => '"' + clip(e.text) + '" ' + pxs(e)).join(', ')}; nothing read goes under 14px (a transform or an SVG viewBox shrinks text too)`);
 	const blurOf = (el) => { for (let a = el, d = 0; a && a !== document.body && d < 8; a = a.parentElement, d++) if (/blur\(/.test(gcs(a).filter)) return true; return false; };
 	const blurred = shown.filter((e) => e.text.length >= 2 && e.op >= 0.1 && blurOf(e.el));
@@ -124,7 +129,7 @@ function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 
 		const svgT = e.el instanceof SVGElement, paint = svgT ? e.cs.fill : e.cs.webkitTextFillColor || e.cs.color, fg = /^(rgb|#|hsl|color\(|lab|lch|oklab|oklch)/.test(paint) ? rgba(paint) : null;
 		if (fg) fg[3] *= e.op * (svgT ? +e.cs.fillOpacity : 1);
 		const halo = svgT && /^stroke/.test(e.cs.paintOrder) && e.cs.stroke !== 'none' && parseFloat(e.cs.strokeWidth) * scaleOf(e.el) >= 3 ? rgba(e.cs.stroke) : null; // a knock-out halo is the text's ground
-		const bg = halo && halo[3] > 0.95 ? halo : svgT ? null : bgOf(e.el), w = +e.cs.fontWeight, need = e.size >= 24 || (e.size >= 18.66 && w >= 700) ? 3 : 4.5;
+		const bg = halo && halo[3] > 0.95 ? halo : svgT ? null : bgOf(e.el), w = +e.cs.fontWeight, need = e.size * k >= 24 || (e.size * k >= 18.66 && w >= 700) ? 3 : 4.5;
 		if (!bg || !fg || fg[3] < 0.05) { const c = clipOf(e.el), rs = e.rects.map((r) => [Math.max(r.left, c.left, 0), Math.max(r.top, c.top, 0), Math.min(r.right, c.right, W), Math.min(r.bottom, c.bottom, H)]).filter(([l, t, r2, b]) => r2 - l >= 2 && b - t >= 2); if (!fg || fg[3] < 0.05 || e.rects.some((r) => r.top >= H)) unmeasured++; else if (rs.length && !((h) => h && pinned(h) && !pinned(h).contains(e.el))(document.elementFromPoint((rs[0][0] + rs[0][2]) / 2, (rs[0][1] + rs[0][3]) / 2))) ground.push({ text: clip(e.text), fg, need, rects: rs.map(([l, t, r2, b]) => [l, t, r2 - l, b - t].map(Math.round)) }); continue; }
 		const r = ratio(over(fg, bg), bg); if (r < need) low.push(`"${clip(e.text)}" ${r.toFixed(2)}:1 needs ${need}`);
 	}
@@ -132,7 +137,7 @@ function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 
 	if (unmeasured) add('WARN', 'contrast-unmeasured', `${unmeasured} text block(s) on an image or gradient could not be sampled (below the first screen, or a gradient fill): check them by eye at the darkest and lightest point; body text belongs on a solid or glass panel`);
 	const ctl = [...qda('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=tab],[role=switch],[role=checkbox],[tabindex]:not([tabindex="-1"])')].filter(vis).filter((e) => !e.closest('.gb-switch') && !srOnly(e)).filter((e) => !(e.tagName === 'A' && gcs(e).display === 'inline' && e.closest('p,li')));
 	const hitBox = (e) => { const r = bcr(e), lab = e.closest('label') || (e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)); if (!lab) return r; const q = bcr(lab); return { width: Math.max(r.width, q.width), height: Math.max(r.height, q.height) }; };
-	const need = mobile ? 44 : 24, small = ctl.filter((e) => { const r = hitBox(e); return r.width < need || r.height < need; });
+	const need = mobile ? 44 : 24, small = AB ? [] : ctl.filter((e) => { const r = hitBox(e); return r.width < need || r.height < need; });
 	if (small.length) add('FAIL', 'target-size', `${small.length} control(s) under ${need}x${need}px${mobile ? ' on the phone (tap targets are 44px)' : ''}: ${small.slice(0, 3).map((e) => sel(e) + ' ' + Math.round(bcr(e).width) + 'x' + Math.round(bcr(e).height)).join(', ')}`);
 	const noAlt = [...qda('img:not([alt]),[role=img]:not([aria-label]):not([aria-labelledby]),svg[role=img]:not([aria-label]):not([aria-labelledby])')].filter((e) => !e.closest('.gb-switch,[aria-hidden="true"]') && vis(e) && !(e instanceof SVGElement && e.querySelector(':scope > title')?.textContent.trim()));
 	if (noAlt.length) add('FAIL', 'alt-missing', `${noAlt.length} image(s) with no alt text: ${noAlt.slice(0, 3).map(sel).join(', ')}; describe what it shows in alt, or alt="" when it is decoration`);
@@ -169,13 +174,14 @@ function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 
 		const t = bcr(a); for (let p = a.previousElementSibling, i = 0; p && i < 3; p = p.previousElementSibling, i++) { const q = bcr(p); if (p.matches('rect,path,ellipse,circle,polygon') && ink(p, 'fill') > 0.5 && q.left <= t.left + 2 && q.right >= t.right - 2 && q.top <= t.top + t.height / 2 && q.bottom >= t.bottom - t.height / 2) return true; } } return false; };
 	const lay = shown.filter((e) => e.op >= 0.1).map((e) => ({ e, pin: pinned(e.el), viz: e.el.closest('[data-viz]'), ko: e.el.closest('[data-viz]') ? knock(e.el) : e.el instanceof SVGElement && /^stroke/.test(e.cs.paintOrder) && e.cs.stroke !== 'none' && parseFloat(e.cs.strokeWidth) > 0, bx: e.rects.map((r) => Object.assign(cut(inkRect(e, r), clipOf(e.el)), { core: r.core })).filter((x) => x.r - x.l >= 1 && x.b - x.t >= 1) })).filter((x) => x.bx.length);
 	const tilt = (a) => { const cs = gcs(a), m = cs.transform !== 'none' ? new DOMMatrix(cs.transform) : null; return !!(m && (Math.abs(m.b) > 0.01 || Math.abs(m.c) > 0.01)) || (!!cs.rotate && cs.rotate !== 'none' && Math.abs(parseFloat(cs.rotate.split(' ').pop()) % 360) > 0.5); };
-	const flatInk = new Map(), tilted = [...qsa('*')].filter((a) => !(a instanceof SVGElement) && tilt(a)), tiltSet = new Set(tilted);
+	const flatInk = new Map(), flatBox = new Map(), tilted = [...qsa('*')].filter((a) => !(a instanceof SVGElement) && tilt(a)), tiltSet = new Set(tilted);
 	const rotOf = (el) => { let v = null; if (!tiltSet.size) return v; for (let a = el; a && a !== document.body; a = a.parentElement) if (tiltSet.has(a)) v = a; return v; };
 	if (tilted.length) {
 		const props = ['transition', 'transform', 'rotate'], kept = tilted.map((a) => props.map((p) => [p, a.style.getPropertyValue(p), a.style.getPropertyPriority(p)]));
 		for (const a of tilted) for (const p of props) a.style.setProperty(p, 'none', 'important');
 		const flatClip = (el) => { let c = { top: -1e9, left: -1e9, bottom: 1e9, right: 1e9 }; for (let a = el; a && a !== document.body && a !== html; a = a.parentElement) { const cs = gcs(a); if (/(hidden|auto|scroll|clip)/.test(cs.overflowX + cs.overflowY)) { const b = bcr(a); c = { top: Math.max(c.top, b.top), left: Math.max(c.left, b.left), bottom: Math.min(c.bottom, b.bottom), right: Math.min(c.right, b.right) }; } } return c; };
 		for (const e of shown) if (rotOf(e.el)) { const c = flatClip(e.el); flatInk.set(e, e.nodes.flatMap((n) => { rg.selectNodeContents(n); return [...rg.getClientRects()]; }).filter((r) => r.width >= 1 && r.height >= 1).map((r) => cut(inkRect(e, r), c)).filter((x) => x.r - x.l >= 1 && x.b - x.t >= 1)); }
+		if (AB) for (const e of shown) for (let a = e.el, top = rotOf(e.el); top && a; a = a === top ? null : a.parentElement) { const cs = gcs(a); if (rgba(cs.backgroundColor)[3] > 0.3 || parseFloat(cs.borderTopWidth) >= 1 || cs.boxShadow !== 'none' || /hidden|clip/.test(cs.overflowX + cs.overflowY)) { flatBox.set(e, { a, ...box(bcr(a)) }); break; } }
 		tilted.forEach((a, i) => { for (const [p, v, pr] of kept[i].slice(1)) a.style.setProperty(p, v, pr); void a.offsetWidth; const [p, v, pr] = kept[i][0]; a.style.setProperty(p, v, pr); });
 	}
 	const flatHit = (A, C) => (flatInk.get(A.e) || []).some((a) => (flatInk.get(C.e) || []).some((b) => { const m = meet(a, b); return m.w >= 3 && m.h >= 3; }));
@@ -254,13 +260,13 @@ function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 
 		}
 		const how = unsure ? `; "${clip(txtOf(prim))}" is a guess between buttons of like weight: mark the main action data-primary` : marked || !prim ? '' : `; "${clip(txtOf(prim))}" is the guessed main action: mark the real one data-primary if it is not`;
 		const VAGUE = /^(click here|click|here|learn more|read more|find out more|discover more|see more|more|submit|go|ok)$/i;
-		if (prim && VAGUE.test(clip(txtOf(prim) || prim.getAttribute('aria-label') || '').replace(/[.!→›>]+$/, '').trim())) add(unsure ? 'WARN' : 'FAIL', 'vague-action', `the main action says "${clip(txtOf(prim) || prim.getAttribute('aria-label'))}", which names no action; say what happens ("Book a court", "Send the invoice")${how}`);
-		if (prim) {
+		if (prim && !AB && VAGUE.test(clip(txtOf(prim) || prim.getAttribute('aria-label') || '').replace(/[.!→›>]+$/, '').trim())) add(unsure ? 'WARN' : 'FAIL', 'vague-action', `the main action says "${clip(txtOf(prim) || prim.getAttribute('aria-label'))}", which names no action; say what happens ("Book a court", "Send the invoice")${how}`);
+		if (prim && !AB) {
 			const { r, inView, cover } = place(prim), trap = pinned(prim) && trapOf(pinned(prim));
 			const meets = r.top < H - 1 && r.bottom > 1 && r.left < W - 1 && r.right > 1, sideways = r.top < H - 1 && r.bottom > 1 && !!moving(prim) && (r.left >= W - 1 || r.right <= 1), cutOff = ((meets || wall) && !inView) || sideways, name = clip(txtOf(prim) || prim.getAttribute('aria-label') || sel(prim));
 			if (cutOff || cover) add(unsure ? 'WARN' : 'FAIL', 'primary-offscreen', `the main action "${name}" ${cutOff ? `is cut off by the ${r.bottom > H + 1 ? 'bottom' : r.top < -1 ? 'top' : 'side'} edge of the ${scr} (it sits ${Math.round(r.top)} to ${Math.round(r.bottom)}px down and ${Math.round(r.left)} to ${Math.round(r.right)}px across, in ${W}x${H})${moving(prim) ? ` in a sideways scroller ${sel(moving(prim))}` : ''}` : `is covered by ${sel(pinned(cover) || cover)}`}${trap ? `; its position: fixed is trapped by ${trap}` : ''}; show it whole and uncovered, or move it clear of the edge (at 390 a sticky bottom bar works)${how}`);
 		}
-		if (wall) for (const e of [...qsa('[data-primary]')].filter((x) => x !== prim && vis(x) && !place(x).inView)) add('FAIL', 'primary-offscreen', `"${clip(txtOf(e) || sel(e))}" (data-primary) sits outside the ${scr}; keep main actions in view`);
+		if (wall && !AB) for (const e of [...qsa('[data-primary]')].filter((x) => x !== prim && vis(x) && !place(x).inView)) add('FAIL', 'primary-offscreen', `"${clip(txtOf(e) || sel(e))}" (data-primary) sits outside the ${scr}; keep main actions in view`);
 		const coverOf = (e) => { const r = bcr(e), x = r.left + r.width / 2, y = r.top + r.height / 2; if (x < 0 || x >= W || y < 0 || y >= H) return null; const h = document.elementFromPoint(x, y), p = h && pinned(h); return p && !p.contains(e) && !e.contains(h) && !p.closest('.gb-switch') ? p : null; };
 		const root = document.scrollingElement || html, scrollerOf = (e) => { for (let a = e.parentElement; a && a !== document.body && a !== html; a = a.parentElement) { const cs = gcs(a); if (/auto|scroll|overlay/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 1) return a; } return root; };
 		const clear = (e, p, box) => { const pr = bcr(p), r = bcr(e); box.scrollBy({ top: pr.top > H / 2 ? r.bottom - pr.top + 4 : -(pr.bottom - r.top + 4), behavior: 'instant' }); };
@@ -391,13 +397,42 @@ function MEASURE({ want = '', allow = [], landing = false, main = innerWidth >= 
 	const unloaded = (f, t) => { const k = famKey(f), own = faces.filter((x) => famKey(x.family) === k); if (own.length || linked.has(k)) return !own.some((x) => x.status === 'loaded') && (!own.length || own.some((x) => covers(x, t))); return !SYSTEM.test(k); };
 	const declared = [...new Set(shown.filter((e) => e.text.length >= 2).map((e) => e.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim()).filter((f) => f && !GENERIC.test(f)))];
 	const missingFonts = declared.filter((f) => unloaded(f, shown.filter((e) => e.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim() === f).map((e) => e.text).join(' ')));
-	const measured = { lang: html.lang, dir: rtl ? 'rtl' : 'ltr', textElements: textUnits, controls: ctlUnits, bodyPx: body ?? (labelPx >= bodyFloor ? labelPx : null), runningText: !!body, labelPx, smallText: tiny.length, arabicChars: arChars, largest: Math.round(big), sizes, families: fams.map(([f]) => f), scripts, loadedFonts, declaredFonts: declared, missingFonts };
-	if (main && !allow.includes('static') && !ctl.some((e) => { const cs = gcs(e); return cs.animationName !== 'none' || (cs.transitionProperty !== 'none' && cs.transitionDuration.split(',').some((d) => parseFloat(d) > 0)); })) {
+	if (AB) { // v16: a static artboard
+		const cut1 = [], gBox = (e) => { if (!rotOf(e.el)) return e.rects.map((r) => (e.el instanceof SVGElement || r.core ? inkRect(e, r) : box(r, 0.18))); const o = [];
+			for (const n of e.nodes) for (let i = 0; i < n.nodeValue.length && o.length < 300; i++) { if (!n.nodeValue[i].trim()) continue; rg.setStart(n, i); rg.setEnd(n, i + 1); const q = rg.getBoundingClientRect(), dx = q.width / 4, dy = q.height / 4; if (dx) o.push({ l: q.left + dx, r: q.right - dx, t: q.top + dy, b: q.bottom - dy }); }
+			return o; }, apart = (x, b) => x.t >= b.b - 1 || x.b <= b.t + 1 || x.l >= b.r - 1 || x.r <= b.l + 1;
+		for (const e of shown) {
+			if (e.text.length < 2 || (e.px >= 40 && e.el.closest('[data-bleed]'))) continue; const g = gBox(e), past = g.filter((x) => x.b > H + 1 || x.t < -1 || x.r > W + 1 || x.l < -1);
+			if (past.length) { cut1.push(`"${clip(e.text)}" ${past.length === g.length ? 'outside it' : 'cut by its edge'}`); continue; }
+			for (let a = e.el.parentElement; a && a !== document.body && a !== html; a = a.parentElement) if (/hidden|clip/.test(gcs(a).overflowX + gcs(a).overflowY) && g.length && g.every((x) => apart(x, box(bcr(a))))) { cut1.push(`"${clip(e.text)}" hidden by ${sel(a)}`); break; }
+		}
+		if (cut1.length) add('FAIL', 'artboard-clipped', `${cut1.length} text block(s) cut or hidden by the ${W}x${H} artboard: ${cut1.slice(0, 3).join('; ')}; fit it, never overflow: hidden`);
+		const bad = []; for (const [e, b] of flatBox) { const o = Math.max(0, ...(flatInk.get(e) || []).map((x) => Math.max(b.l - x.l, x.r - b.r, b.t - x.t, x.b - b.b))); if (o > 2) bad.push(`"${clip(e.text)}" ${Math.round(o)}px out of ${sel(b.a)}`); }
+		if (bad.length) add('FAIL', 'rotated-text', `${bad.length} turned text block(s) out of their box: ${bad.slice(0, 3).join('; ')}; give the label room`);
+		const f1 = (e) => e.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), web = (f) => !GENERIC.test(f) && !SYSTEM.test(famKey(f)) && faces.some((x) => famKey(x.family) === famKey(f) && x.status === 'loaded'), fb = [];
+		if (shown.some((e) => web(f1(e)))) for (const e of shown) {
+			const f = f1(e), t = e.text.replace(/\s+/g, '').slice(0, 40), wd = (g) => { cx.font = `${e.cs.fontStyle} ${e.cs.fontWeight} 40px "${f}", ${g}`; return cx.measureText(t).width; };
+			if (t.length < 2 || e.el.closest('code,pre,kbd,samp')) continue;
+			if (/^(arial|helvetica|times( new roman)?|system-ui|sans-serif|serif|segoe ui|roboto)$/i.test(f)) fb.push(`"${clip(e.text)}" (${sel(e.el)}) in ${f}`);
+			else if (web(f) && Math.abs(wd('serif') - wd('monospace')) > 0.5) fb.push(`"${clip(e.text)}" (${sel(e.el)}): ${f} has no glyphs for it`);
+		}
+		if (fb.length) add('FAIL', 'fallback-face', `${fb.length} text block(s) in a system fallback face: ${fb.slice(0, 3).join('; ')}; font-family: inherit on buttons and inputs, a face with the glyphs for each script`);
+		const lines = (e) => { const m = []; for (const r of e.rects) if (!m.some((y) => Math.abs(y - r.top) < r.height / 2)) m.push(r.top); return m.sort((a, b) => a - b); }, bump = [];
+		for (const e of arT) { const ls = lines(e); if (ls.length < 2) continue; const p = Math.min(...ls.slice(1).map((y, i) => y - ls[i])); cx.font = e.cs.font; const m = cx.measureText(e.text.slice(0, 120)), ink = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; if (ink > p + 1) bump.push(`"${clip(e.text)}" ${Math.round(ink)}px of ink on a ${Math.round(p)}px line`); }
+		if (bump.length) add('FAIL', 'ar-collision', `${bump.length} Arabic block(s) whose lines collide: ${bump.slice(0, 3).join('; ')}; line-height 1.5 or more`);
+		if (!ar) {
+			const span = arT.filter((e) => e.el.closest('[lang^="ar"]')), one = (l) => `("${clip(l[0].text)}")`;
+			const ltr = span.filter((e) => e.cs.direction !== 'rtl'); if (ltr.length) add('FAIL', 'ar-dir', `${ltr.length} lang="ar" block(s) left to right ${one(ltr)}; add dir="rtl"`);
+			const sm = span.filter((e) => prosey(e) && e.size * k < 17); if (sm.length) add('FAIL', 'ar-size', `${sm.length} Arabic running text block(s) under 17px as shown: ${sm.slice(0, 3).map((e) => `"${clip(e.text)}" ${e.size}px`).join(', ')}`);
+		}
+	}
+	const measured = { lang: html.lang, dir: rtl ? 'rtl' : 'ltr', textElements: textUnits, controls: ctlUnits, bodyPx: shownPx(body ?? (shownPx(labelPx) >= bodyFloor ? labelPx : null)), runningText: !!body, labelPx: shownPx(labelPx), smallText: tiny.length, arabicChars: arChars, largest: Math.round(big), sizes, families: fams.map(([f]) => f), scripts, loadedFonts, declaredFonts: declared, missingFonts, ...(AB ? { bodyCssPx: body } : {}) };
+	if (main && !AB && !allow.includes('static') && !ctl.some((e) => { const cs = gcs(e); return cs.animationName !== 'none' || (cs.transitionProperty !== 'none' && cs.transitionDuration.split(',').some((d) => parseFloat(d) > 0)); })) {
 		const PS = /:(hover|active)\b/, hit = (rules) => [...rules].some((r) => (r.selectorText && PS.test(r.selectorText) && !/gb-switch/.test(r.selectorText) && r.style?.length && r.selectorText.split(',').some((q) => { try { return PS.test(q) && !!document.querySelector(q.replace(/:(hover|active|focus-visible|focus-within|focus)\b/g, '').replace(/[\s>+~]+$/, '') || '*'); } catch { return false; } })) || (r.cssRules && hit(r.cssRules)));
 		if (![...document.styleSheets].some((sh) => { try { return hit(sh.cssRules); } catch { return false; } })) add('WARN', 'static', 'no interaction states: no control has a transition or animation, and no :hover or :active rule changes one (a focus ring is the floor, not a state); give the main controls a pressed state and a short transition (playbook gobanana-draft/motion-recipes)');
 	}
 	const kinds = [...qda('[data-mechanic]')].map((e) => [e.dataset.mechanic.trim().toLowerCase(), e]), ok = ([k]) => ['scroll', 'tap', 'swipe'].includes(k), bad = kinds.find((k) => !ok(k));
-	if (main && !matchMedia('(prefers-reduced-motion: reduce)').matches && !/[?&](state|data)=/.test(location.search) && !allow.includes('mechanic-missing')) {
+	if (main && !AB && !matchMedia('(prefers-reduced-motion: reduce)').matches && !/[?&](state|data)=/.test(location.search) && !allow.includes('mechanic-missing')) {
 		if (!kinds.some(ok) && landing) {} // a landing page's static line needs none
 		else if (!kinds.length) add('FAIL', 'mechanic-missing', `no [data-mechanic] box at ${W}: mark the box its one action changes with data-mechanic="scroll", "tap" or "swipe" (none on purpose: only Calm or Stretch pages, restyles it does not reach, or the user's word: --taste-allows mechanic-missing)`);
 		else if (bad) add('FAIL', 'mechanic-value', `${sel(bad[1])} has data-mechanic${bad[0] ? `="${bad[0]}"` : ' with no value'}; it takes scroll, tap or swipe, the one action that changes the box`);
@@ -424,11 +459,11 @@ async function measureRun(r, src) {
 	const u = pageUrl(urlFor[r.lang] || src); if (r.lang && !urlFor[r.lang]) u.searchParams.set('lang', r.lang); if (r.state) u.searchParams.set('state', r.state);
 	const wait = 1500;
 	await page.goto(u.href, { waitUntil: 'load' }); await settle(page, wait);
-	const res = await page.evaluate(MEASURE, { want: r.lang, allow, landing, main: r.w === mainW, subject, noSlot });
+	const res = await page.evaluate(MEASURE, { want: r.lang, allow, landing, main: r.w === mainW, subject, noSlot, artboard });
 	if (r.state) { res.findings = res.findings.filter((f) => LAYOUT.includes(f.id)); res.ground = []; }
 	const kinds = await page.$$eval('[data-mechanic]', (es) => es.map((e) => [e.dataset.mechanic.trim().toLowerCase()]));
 	const parts = await page.$$eval('[data-part]', (es) => [...new Set(es.map((e) => e.dataset.part.trim().toLowerCase()).filter(Boolean))]);
-	if (!r.reduce && !r.state && !allow.includes('mechanic-still')) for (const [i, [kind]] of kinds.entries()) {
+	if (!artboard && !r.reduce && !r.state && !allow.includes('mechanic-still')) for (const [i, [kind]] of kinds.entries()) {
 		const act = { scroll: 'a scroll of one screen', tap: 'a tap on its control', swipe: 'a 200px drag toward the start edge' }[kind], el = page.locator('[data-mechanic]').nth(i); if (!act) continue;
 		const box = () => el.evaluate((e) => { const { x, y, width, height } = e.getBoundingClientRect(), mx = x + width / 2, my = y + height / 2;
 			const on = (k) => k.matches('[aria-selected=true],[aria-pressed=true],[aria-checked=true],[aria-current]:not([aria-current=false]),:checked,[data-primary],[disabled],[aria-disabled=true]') || /(^|[\s_-])(is-)?(active|selected|current)($|[\s_-])/.test(k.getAttribute('class') || '') || (k.matches('a[href]') && !/^(#|javascript:)/.test(k.getAttribute('href')));
@@ -498,7 +533,7 @@ function summarize(report, src, langs, jsonPath) {
 	const measure = defaultView && wide.length ? { fails, textElements: Math.max(0, ...wide.map((x) => x.measured.textElements)), ...(bodies.length ? { bodyPx: Math.min(...bodies) } : {}), ...(views.some((x) => x.measured.runningText) ? {} : { noRunningText: true }), languages } : null;
 	const by = new Map(); for (const x of report) for (const f of x.findings) { const k = f.level + ' ' + f.id, e = by.get(k) || { level: f.level, id: f.id, msgs: new Map() }; e.msgs.set(f.msg, [...(e.msgs.get(f.msg) || []), x.run]); by.set(k, e); }
 	const findings = [...by.values()].sort((a, b) => (a.level === b.level ? 0 : a.level === 'FAIL' ? -1 : 1)).map((e) => ({ level: e.level, id: e.id, msgs: [...e.msgs].map(([msg, runs]) => ({ msg, runs })) }));
-	const summary = { tool: 'gb-measure', version: 3, target: src || urlFor, at: new Date().toISOString(), viewports: viewports.map(([w, h]) => `${w}x${h}`), languages, fails, warns: warnIds.length, failIds, warnIds, measure, parts: [...new Set(report.flatMap((x) => x.parts || []))],
+	const summary = { tool: 'gb-measure', version: 3, target: src || urlFor, at: new Date().toISOString(), viewports: viewports.map(([w, h]) => `${w}x${h}`), ...(artboard ? { artboard: { size: `${artboard.w}x${artboard.h}`, displayWidth: artboard.display } } : {}), languages, fails, warns: warnIds.length, failIds, warnIds, measure, parts: [...new Set(report.flatMap((x) => x.parts || []))],
 		floor: { bodyPx: { default: 16, ar: 17 }, smallestPx: 14, tapPx: { 390: 44, 1440: 24 }, contrast: { text: 4.5, large: 3 } },
 		states: stateIds, runs: report.map((x) => ({ run: x.run, lang: x.lang, width: x.width, ...(x.reduced || x.state ? { ...(x.reduced ? { reduced: true } : { state: x.state }) } : { textElements: x.measured.textElements, bodyPx: x.measured.bodyPx, smallText: x.measured.smallText, sizes: x.measured.sizes, arabicChars: x.measured.arabicChars, dir: x.measured.dir }), fails: [...new Set(x.findings.filter((f) => f.level === 'FAIL').map((f) => f.id))], warns: [...new Set(x.findings.filter((f) => f.level === 'WARN').map((f) => f.id))] })),
 		findings: findings.map((e) => ({ level: e.level, id: e.id, msg: e.msgs[0].msg, runs: e.msgs.flatMap((m) => m.runs) })) };
@@ -531,10 +566,10 @@ await browser.close();
 const { findings, measure, fails } = summarize(report, target, languages, jsonPath);
 if (asJson) console.log(JSON.stringify(report, null, 1));
 else {
-	for (const x of report) { if (x.reduced || x.state) continue; const m = x.measured; console.log(`${x.run}: body ${m.runningText ? `${m.bodyPx}px` : `none (no running text; labels ${m.labelPx ?? 'n/a'}px)`}, under 14px ${m.smallText}, text ${m.textElements}, sizes [${m.sizes}], largest ${m.largest}px, faces [${m.families}]`); }
+	for (const x of report) { if (x.reduced || x.state) continue; const m = x.measured; console.log(`${x.run}: body ${m.runningText ? `${m.bodyPx}px${m.bodyCssPx ? ` as shown (${m.bodyCssPx}px on the artboard)` : ''}` : `none (no running text; labels ${m.labelPx ?? 'n/a'}px)`}, under 14px ${m.smallText}, text ${m.textElements}, sizes [${m.sizes}], largest ${m.largest}px, faces [${m.families}]`); }
 	for (const e of findings) console.log(`${e.level} ${e.id}: ${e.msgs.map(({ msg, runs: at }) => `${msg}  [${at.join(', ')}]`).join('; also ')}`);
 }
-const at = `${mainW}`;
+const at = artboard ? `${artboard.w}x${artboard.h}, shown ${artboard.display}px wide` : `${mainW}`;
 { const ps = [...new Set(report.flatMap((x) => x.parts || []))]; console.log(ps.length ? `Parts (data-part): ${ps.join(', ')}` : 'Parts (data-part): none; name each component, data-part="button|card|tabs|field|nav"'); }
 if (measure) console.log(`${fails} failing check(s), body ${measure.noRunningText ? 'none (labels and data only, no running text)' : `${measure.bodyPx}px`}, ${measure.textElements} text elements read at ${at}. Summary: ${jsonPath}`);
 else console.log(`${fails} failing check(s). No measure for add_to_canvas: ${![target, urlFor.ar, urlFor.en].filter(Boolean).some((u) => /[?&](state|data)=/.test(String(u))) ? `no ${at} run` : 'this run was a ?state or ?data view'}; measure the rendered default view (no ?state or ?data) for it. Summary: ${jsonPath}`);

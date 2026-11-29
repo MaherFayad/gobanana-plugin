@@ -1,4 +1,4 @@
-// gb-tools v15: the fetch tag.
+// gb-tools v16: the fetch tag.
 // gb-fidelity: a draft against its hero, pixels and the DOM only, no AI; the hero and refs are read in memory
 import { guard } from './gb-guard.mjs';
 import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -98,10 +98,7 @@ export function findBackdrop(img) {
 	if (o > (w * h - bw * bh) * 0.05) return null;
 	return { x: x0, y: y0, w: bw, h: bh };
 }
-// v15 (2026-11-27 runs): a page or a device shown over a backdrop that is not one flat colour (a gradient, a soft or blurred
-// scene). sharpMaps marks sharp changes on a copy at most 600 px; findPanel looks for four long straight edges inset on every
-// side around at least minArea of the image, the frame outside them almost free of sharp detail (over 3% sharp: no panel).
-// clean (1% or less): a backdrop trimChrome cuts; else only presentationHint names it.
+// v15: a page or device over a backdrop that is not one flat colour: four long straight edges around minArea, a plain frame.
 export const PANEL = { step: 14, clean: 0.01, busy: 0.03, minArea: 0.5, hintArea: 0.2, border: 0.05 };
 function sharpMaps(img) {
 	const k = Math.min(1, 600 / Math.max(img.w, img.h)), a = k < 1 ? resize(img, Math.max(1, Math.round(img.w * k)), Math.max(1, Math.round(img.h * k))) : img, { w, h } = a;
@@ -229,7 +226,7 @@ export function trimChrome(img, k = 1) {
 	return { box: cut.length ? box : null, cut };
 }
 
-export const PHOTO = { hf: 0.006, restL: 0.015, restAB: 0.0025 };
+export const PHOTO = { hf: 0.006, restL: 0.015, restAB: 0.0025, modes: 6, near: 0.035, flat: 0.85, apart: 0.1 };
 /** What a plane (a flat fill or a smooth gradient) leaves unexplained in a k by k grid of means: 0 for either. */
 export function planeRest(g, k = 4) {
 	const c = (k - 1) / 2, sxx = k * [...Array(k).keys()].reduce((s, i) => s + (i - c) ** 2, 0), m = g.reduce((s, v) => s + v, 0) / g.length; let gx = 0, gy = 0;
@@ -237,11 +234,8 @@ export function planeRest(g, k = 4) {
 	gx /= sxx; gy /= sxx; let r = 0; for (let i = 0; i < g.length; i++) r += (g[i] - m - gx * ((i % k) - c) - gy * (Math.floor(i / k) - c)) ** 2;
 	return Math.sqrt(r / g.length);
 }
-// v15: a block is photo only with photographic texture: many colours (bins), pixel to pixel change (hf), and light or colour
-// structure a plane cannot explain: light inside the block (4 by 4 means), or light or colour across its 3 by 3 neighbours
-// (block means). A flat fill, its JPEG noise, grain or dither, and a smooth gradient are no photo (the 2026-11-27 orange
-// slab read 0.53 photo).
-export function photoMask(img, lab) {
+// Photo: many colours, pixel to pixel change and structure a plane cannot explain. v16 flat: 85% of a block near 6 colours, 2 apart, is vector art.
+export function photoMask(img, lab, flat = false) {
 	const bs = Math.max(8, Math.round(Math.max(img.w, img.h) / 50)), cw = Math.floor(img.w / bs), ch = Math.floor(img.h / bs), m = new Uint8Array(cw * ch), q = bs / 4;
 	const cand = new Uint8Array(cw * ch), inner = new Float32Array(cw * ch), mean = [0, 1, 2].map(() => new Float32Array(cw * ch));
 	for (let by = 0; by < ch; by++) for (let bx = 0; bx < cw; bx++) {
@@ -251,9 +245,12 @@ export function photoMask(img, lab) {
 			const c = Math.min(3, Math.floor((y - by * bs) / q)) * 4 + Math.min(3, Math.floor((x - bx * bs) / q)); sub[0][c] += L; sub[1][c] += lab.A[i]; sub[2][c] += lab.B[i];
 			if (x > bx * bs) { hf += Math.abs(L - lab.L[i - 1]); hn++; } if (y > by * bs) { hf += Math.abs(L - lab.L[i - img.w]); hn++; } }
 		const v = [...bins.values()].sort((p, r) => r - p), r = planeRest(sub[0].map((t) => t * 16 / n));
+		let vector = false; if (flat) { const top = [...bins].sort((p, q) => q[1] - p[1]).slice(0, PHOTO.modes).map(([c]) => [(Math.floor(c / 4096) + 0.5) * 0.04, ((c >> 6) % 64 - 31.5) * 0.02, (c % 64 - 31.5) * 0.02]); let hit = 0;
+			for (let y = by * bs; y < (by + 1) * bs; y++) for (let x = bx * bs; x < (bx + 1) * bs; x++) { const i = y * img.w + x; if (top.some((t) => dist(t, [lab.L[i], lab.A[i], lab.B[i]]) <= PHOTO.near)) hit++; }
+			vector = hit >= n * PHOTO.flat && top.filter((t, j) => top.slice(0, j).every((u) => dist(t, u) > PHOTO.apart)).length >= 2; }
 		for (let j = 0; j < 3; j++) mean[j][o] = sub[j].reduce((s, t) => s + t, 0) / n;
 		inner[o] = r / PHOTO.restL; // colour inside a block is too close to chroma noise; colour counts across blocks
-		cand[o] = v.filter((c) => c >= n * 0.04).length >= 3 && (v[0] + (v[1] || 0)) / n < 0.6 && hf / (hn || 1) >= PHOTO.hf ? 1 : 0;
+		cand[o] = !vector && v.filter((c) => c >= n * 0.04).length >= 3 && (v[0] + (v[1] || 0)) / n < 0.6 && hf / (hn || 1) >= PHOTO.hf ? 1 : 0;
 	}
 	for (let by = 0; by < ch; by++) for (let bx = 0; bx < cw; bx++) {
 		const o = by * cw + bx; if (!cand[o]) continue; let rest = inner[o];
@@ -277,10 +274,10 @@ function palette(lab, n, k = 6) {
 	const w = new Array(k).fill(0); for (const a of as) w[a]++;
 	return C.map((c, i) => ({ lab: c, w: w[i] / P.length })).filter((c) => c.w > 0.01).sort((a, b) => b.w - a.w);
 }
-export function features(img, [vw, vh]) {
+export function features(img, [vw, vh], { flat = false } = {}) {
 	const W = Math.round(Math.sqrt(120000 * vw / vh)), H = Math.round(W * vh / vw), a = resize(img, W, H), lab = labOf(a);
 	const fit = (n) => { const k = Math.min(1, n / Math.max(img.w, img.h)); return k < 1 ? resize(img, Math.max(1, Math.round(img.w * k)), Math.max(1, Math.round(img.h * k))) : img; };
-	const p = fit(800), mask = photoMask(p, labOf(p)), inPhoto = (x, y) => mask.m[Math.min(mask.ch - 1, Math.floor(y * mask.ch / H)) * mask.cw + Math.min(mask.cw - 1, Math.floor(x * mask.cw / W))];
+	const p = fit(800), mask = photoMask(p, labOf(p), flat), inPhoto = (x, y) => mask.m[Math.min(mask.ch - 1, Math.floor(y * mask.ch / H)) * mask.cw + Math.min(mask.cw - 1, Math.floor(x * mask.cw / W))];
 	const gw = Math.max(4, Math.round(Math.sqrt(150 * vw / vh))), gh = Math.max(4, Math.round(gw * vh / vw)), lum = new Array(gw * gh).fill(0), edge = new Array(gw * gh).fill(0), cnt = new Array(gw * gh).fill(0);
 	let ink = 0, inkN = 0;
 	for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
@@ -289,6 +286,14 @@ export function features(img, [vw, vh]) {
 	}
 	for (let c = 0; c < lum.length; c++) { lum[c] /= cnt[c] || 1; edge[c] /= cnt[c] || 1; }
 	return { size: [W, H], grid: [gw, gh], lum, edge, ink: ink / (W * H), palette: palette(lab, W * H), photo: mask.share };
+}
+/** v16: the whole image centred in a W by H box, never stretched; pad marks the bands (its edge colour). */
+export function letterbox(img, W, H) {
+	const k = Math.min(W / img.w, H / img.h), w = Math.max(1, Math.min(W, Math.round(img.w * k))), h = Math.max(1, Math.min(H, Math.round(img.h * k))), x0 = (W - w) >> 1, y0 = (H - h) >> 1;
+	const fill = medianRGB([...rowOf(img, 0), ...rowOf(img, img.h - 1), ...colOf(img, 0), ...colOf(img, img.w - 1)]), a = resize(img, w, h), d = new Uint8ClampedArray(W * H * 4), pad = new Uint8Array(W * H).fill(1);
+	for (let i = 0; i < W * H; i++) d.set([...fill, 255], i * 4);
+	for (let y = 0; y < h; y++) { d.set(a.d.subarray(y * w * 4, (y + 1) * w * 4), ((y0 + y) * W + x0) * 4); pad.fill(0, (y0 + y) * W + x0, (y0 + y) * W + x0 + w); }
+	return { img: { w: W, h: H, d }, pad, box: { x: x0, y: y0, w, h }, padded: w < W - 1 || h < H - 1 };
 }
 const ssim = (x, y, c) => { const n = x.length, mx = x.reduce((s, v) => s + v, 0) / n, my = y.reduce((s, v) => s + v, 0) / n; let cv = 0, vx = 0, vy = 0; for (let i = 0; i < n; i++) { cv += (x[i] - mx) * (y[i] - my); vx += (x[i] - mx) ** 2; vy += (y[i] - my) ** 2; } return (2 * cv / n + c) / ((vx + vy) / n + c); };
 export function paletteDE(p, q) {
@@ -434,26 +439,26 @@ export function colorLines(cd) {
 }
 const ratioFar = (v, lim) => v != null && (v > lim || v < 1 / lim);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
-export function compare(d, h, { draftType = null, heroType = null, pixel = null } = {}) {
+export function compare(d, h, { draftType = null, heroType = null, pixel = null, floorRaised = false } = {}) {
 	const layout = Math.max(0, (ssim(d.lum, h.lum, 0.002) + ssim(d.edge, h.edge, 0.0005)) / 2, pixel == null ? 0 : (pixel - 50) / 50); // the --diff pixel match floors it
 	const paletteDE_ = paletteDE(d.palette, h.palette);
-	const typeRatio_ = draftType && heroType ? draftType / heroType : null;
+	const typeRatio_ = draftType && heroType ? draftType / heroType : null, typeSeen = typeRatio_ != null && floorRaised && typeRatio_ < 1 ? 1 : typeRatio_;
 	const top = Math.max(d.photo, h.photo), imageryGap = Math.abs(d.photo - h.photo);
 	const densityRatio = (d.ink + 0.002) / (h.ink + 0.002);
 	const byRatio = (v, lim) => clamp01(1 - Math.abs(Math.log(v)) / (2 * Math.log(lim)));
-	const scores = { layout: r2(clamp01(layout)), palette: r2(clamp01(1 - paletteDE_ / (2 * FAR.palette))), type: typeRatio_ == null ? null : r2(byRatio(typeRatio_, FAR.type)),
+	const scores = { layout: r2(clamp01(layout)), palette: r2(clamp01(1 - paletteDE_ / (2 * FAR.palette))), type: typeSeen == null ? null : r2(byRatio(typeSeen, FAR.type)),
 		imagery: r2(clamp01(1 - imageryGap / (top >= 0.12 ? top : 0.24))), density: r2(byRatio(densityRatio, FAR.density)) };
-	const far = [layout < FAR.layout && 'layout', paletteDE_ > FAR.palette && 'palette', ratioFar(typeRatio_, FAR.type) && 'type', imageryFar(d.photo, h.photo) && 'imagery', ratioFar(densityRatio, FAR.density) && 'density'].filter(Boolean);
-	return { scores, far, raw: { layout: r2(layout), pixel, paletteDE: r2(paletteDE_), typeRatio: r2(typeRatio_), imageryDraft: r2(d.photo), imageryHero: r2(h.photo), densityRatio: r2(densityRatio) } };
+	const far = [layout < FAR.layout && 'layout', paletteDE_ > FAR.palette && 'palette', ratioFar(typeSeen, FAR.type) && 'type', imageryFar(d.photo, h.photo) && 'imagery', ratioFar(densityRatio, FAR.density) && 'density'].filter(Boolean);
+	return { scores, far, raw: { layout: r2(layout), pixel, paletteDE: r2(paletteDE_), typeRatio: r2(typeRatio_), ...(typeSeen !== typeRatio_ ? { typeFloorRaised: true } : {}), imageryDraft: r2(d.photo), imageryHero: r2(h.photo), densityRatio: r2(densityRatio) } };
 }
 export function axisLines(scores, far, raw, detail = {}) {
 	const f = (a) => (far.includes(a) ? 'FAR ' : 'ok  '), dh = detail.hero || {}, dd = detail.draft || {}, sc = (a) => String(scores[a]).padEnd(5);
 	return [
-		`${f('layout')}layout   ${sc('layout')} where light, dark and busy areas sit (similarity ${raw.layout}${raw.pixel != null ? `, pixel match ${raw.pixel}%` : ''}; far under ${FAR.layout})`,
+		`${far.includes('layout') && detail.wild ? 'WARN ' : f('layout')}layout   ${sc('layout')} where light, dark and busy areas sit (similarity ${raw.layout}${raw.pixel != null ? `, pixel match ${raw.pixel}%` : ''}; far under ${FAR.layout})`,
 		`${f('palette')}palette  ${sc('palette')} dominant colours (dE ${raw.paletteDE}; far over ${FAR.palette})`,
 		scores.type == null ? `ok  type     -     not measured: ${dh.typeRatio ? 'needs the page, not a screenshot' : 'pass --hero-type 56/16 or tokens with typeScale'}`
-			: `${f('type')}type     ${sc('type')} largest over body text px (draft ${dd.typeRatio} vs hero ${dh.typeRatio}, ${raw.typeRatio}x; far past ${FAR.type}x)`,
-		`${f('imagery')}imagery  ${sc('imagery')} photo share of the first screen (draft ${raw.imageryDraft} vs hero ${raw.imageryHero}; far when one has photos and the other under half as much)`,
+			: `${f('type')}type     ${sc('type')} largest over body text px (draft ${dd.typeRatio} vs hero ${dh.typeRatio}, ${raw.typeRatio}x; far past ${FAR.type}x${raw.typeFloorRaised ? '; the body was raised to the floor at display size, so a smaller ratio is not counted' : ''})`,
+		`${f('imagery')}imagery  ${sc('imagery')} photo share of the ${detail.artboard ? 'artboard, flat vector and printed textures not counted' : 'first screen'} (draft ${raw.imageryDraft} vs hero ${raw.imageryHero}; far when one has photos and the other under half as much)`,
 		`${f('density')}density  ${sc('density')} edges outside photos (draft ${dd.ink} vs hero ${dh.ink}, ${raw.densityRatio}x; far past ${FAR.density}x)`,
 	];
 }
@@ -470,7 +475,7 @@ function DOM() {
 	for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.nodeValue.trim(), el = n.parentElement; if (!t || !el || el.closest('script,style,noscript,[hidden],[inert],.sr-only,.visually-hidden')) continue; rg.selectNodeContents(n); const r = rg.getBoundingClientRect(); if (!area(r)) continue; const cs = getComputedStyle(el); let op = 1; for (let a = el; a; a = a.parentElement) op *= +getComputedStyle(a).opacity; if (cs.visibility === 'hidden' || op < 0.1) continue; els.set(el, { px: parseFloat(cs.fontSize), len: (els.get(el)?.len || 0) + t.length }); }
 	const T = [...els.values()], byLen = new Map(); for (const e of T) byLen.set(e.px, (byLen.get(e.px) || 0) + e.len);
 	const body = [...byLen.entries()].filter(([px]) => px >= 12).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null, largest = T.reduce((m, e) => Math.max(m, e.px), 0) || null;
-	return { imageShare: cells.reduce((s, v) => s + v, 0) / (S * S), bodyPx: body, largestPx: largest, typeRatio: body && largest ? largest / body : null, textPer100k: Math.round(T.length / (W * H) * 1e6) / 10 };
+	return { ar: /^ar/i.test(document.documentElement.lang), imageShare: cells.reduce((s, v) => s + v, 0) / (S * S), bodyPx: body, largestPx: largest, typeRatio: body && largest ? largest / body : null, textPer100k: Math.round(T.length / (W * H) * 1e6) / 10 };
 }
 function PART({ part, selector }) {
 	if (selector) return document.querySelector(selector) ? selector : null;
@@ -597,15 +602,17 @@ const sizeOf = (s) => { const m = /^(\d{3,4})x(\d{3,4})$/.exec(String(s).trim())
 
 async function main() {
 	const args = process.argv.slice(2), opt = (n) => { const i = args.indexOf('--' + n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = (n) => { const i = args.indexOf('--' + n); return i < 0 ? false : (args.splice(i, 1), true); };
-	const heroArg = opt('hero'), heroTypeArg = opt('hero-type'), refsArg = opt('refs'), vpArg = opt('viewport'), tp = opt('tokens'), heroCropArg = opt('hero-crop'), draftImage = opt('draft-image'), asJson = flag('json'), diff = flag('diff'), color = flag('color'), noTrim = flag('no-trim');
+	const heroArg = opt('hero'), heroTypeArg = opt('hero-type'), refsArg = opt('refs'), vpArg = opt('viewport'), tp = opt('tokens'), heroCropArg = opt('hero-crop'), draftImage = opt('draft-image'), asJson = flag('json'), diff = flag('diff'), color = flag('color'), noTrim = flag('no-trim'), abArg = opt('artboard'), dwArg = opt('display-width'), wild = flag('wild');
 	const part = opt('part'), refArg = opt('ref'), refCropArg = opt('ref-crop'), rsArg = opt('ref-size'), selArg = opt('sel'), hero = part ? refArg : heroArg, cropArg = part ? refCropArg : heroCropArg ?? refCropArg;
 	const slug = (v) => String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'part', cf = part || !heroCropArg && refCropArg ? '--ref-crop' : '--hero-crop';
 	const out = join(resolve(opt('out') || join(process.env.TMPDIR || '/tmp', 'gb', 'fidelity')), part ? `part-${slug(part)}` : ''), target = args[0];
-	const usage = (why) => { if (why) console.error(why); console.error('usage: node gb-fidelity.mjs <draft.html|url> --hero <image> [--diff] [--refs "part=url,part=sel:<css>|url"] [--tokens t.json] [--hero-type 56/16] [--hero-crop|--ref-crop x,y,w,h|none [--ref-size WxH]]\n   or: node gb-fidelity.mjs <draft.html|url> --diff --part <name> --ref <image> [--ref-crop x,y,w,h] --sel "<css>"\n   or: --draft-image <png> in place of the page; all take [--viewport 390x844] [--no-trim] [--out dir] [--json]; the hero check and --diff take [--color]'); process.exit(2); };
-	if (!hero || (!target && !draftImage) || [heroArg, heroTypeArg, refsArg, vpArg, tp, heroCropArg, draftImage, part, refArg, refCropArg, rsArg, selArg].some((v) => v === undefined || /^--/.test(v ?? ''))) usage();
+	const usage = (why) => { if (why) console.error(why); console.error('usage: node gb-fidelity.mjs <draft.html|url> --hero <image> [--diff] [--refs "part=url,part=sel:<css>|url"] [--tokens t.json] [--hero-type 56/16] [--hero-crop|--ref-crop x,y,w,h|none [--ref-size WxH]] [--artboard WxH [--display-width 390]] [--wild]\n   or: node gb-fidelity.mjs <draft.html|url> --diff --part <name> --ref <image> [--ref-crop x,y,w,h] --sel "<css>"\n   or: --draft-image <png> in place of the page; all take [--viewport 390x844] [--no-trim] [--out dir] [--json]; the hero check and --diff take [--color]'); process.exit(2); };
+	if (!hero || (!target && !draftImage) || [heroArg, heroTypeArg, refsArg, vpArg, tp, heroCropArg, draftImage, part, refArg, refCropArg, rsArg, selArg, abArg, dwArg].some((v) => v === undefined || /^--/.test(v ?? ''))) usage();
+	if ((dwArg != null && (!abArg || !(+dwArg >= 100 && +dwArg <= 4000))) || (abArg && part != null)) usage('--display-width takes the px the artboard is shown at (390), with --artboard; --artboard never takes --part');
+	const ab = sizeOf(abArg), abShow = ab ? (dwArg != null ? +dwArg : ab[0] === 1080 ? 390 : ab[0]) : null;
 	if (part != null && color) usage('--color compares the whole first screen with the hero; leave out --part');
 	if (part != null && (!diff || !refArg || !selArg || !target || draftImage)) usage('--part needs --diff, --ref <image>, --sel "<css>" and the draft page');
-	for (const [n, v] of [['viewport', vpArg], ['ref-size', rsArg]]) if (v && !sizeOf(v)) usage(`--${n} takes WIDTHxHEIGHT, for example 390x844 (got "${v}")`);
+	for (const [n, v] of [['viewport', vpArg], ['ref-size', rsArg], ['artboard', abArg]]) if (v && !sizeOf(v)) usage(`--${n} takes WIDTHxHEIGHT, for example 390x844 (got "${v}")`);
 	const tokens = tp ? JSON.parse(readFileSync(tp, 'utf8')) : (() => { try { return target && !/^https?:/.test(target) ? JSON.parse(readFileSync(join(dirname(target.startsWith('file:') ? fileURLToPath(target.split('?')[0]) : resolve(target.split('?')[0])), 'tokens.json'), 'utf8')) : null; } catch { return null; } })();
 	const refs = parseRefs(refsArg), t0 = Date.now(), req = createRequire(import.meta.url), gbDir = join(process.env.TMPDIR || '/tmp', 'gb');
 	const cannot = (e) => { try { mkdirSync(gbDir, { recursive: true }); writeFileSync(join(gbDir, '.gb-norender'), `${new Date().toISOString()} ${String(e?.message || e).split('\n')[0]}\n`); } catch {} console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}`); process.exit(3); };
@@ -615,7 +622,7 @@ async function main() {
 	let heroSrc; try { heroSrc = await imageData(hero); } catch (e) { await browser.close(); console.log(`${part ? `Part ${part}: FAIL ref-unreadable` : 'FAIL hero-unreadable'}: ${String(e.message || e).split('\n')[0]}`); process.exit(0); }
 	let heroImg = await decode(heroSrc, 16000), heroCrop = null, cropWhy = 'whole image';
 	if (cropArg && cropArg !== 'none') { const n = cropArg.split(',').map(Number); if (n.length !== 4 || n.some((v) => !(v >= 0))) usage(`${cf} takes x,y,w,h in the image px (or fractions of it), or none`); const rs = sizeOf(rsArg) || [heroImg.nw, heroImg.nh], k = n.every((v) => v <= 1) ? [heroImg.w, heroImg.h] : [heroImg.w / rs[0], heroImg.h / rs[1]]; heroCrop = { x: n[0] * k[0], y: n[1] * k[1], w: n[2] * k[0], h: n[3] * k[1] }; cropWhy = cf; }
-	else if (cropArg !== 'none') { const s = findScreen(heroImg.w > 1600 ? resize(heroImg, 1600, Math.round(heroImg.h * 1600 / heroImg.w)) : heroImg); if (s) { const k = heroImg.w > 1600 ? heroImg.w / 1600 : 1; heroCrop = { x: s.x * k, y: s.y * k, w: s.w * k, h: s.h * k }; cropWhy = `device screen found (pass ${cf} none to keep the whole image)`; } }
+	else if (cropArg !== 'none' && !ab) { const s = findScreen(heroImg.w > 1600 ? resize(heroImg, 1600, Math.round(heroImg.h * 1600 / heroImg.w)) : heroImg); if (s) { const k = heroImg.w > 1600 ? heroImg.w / 1600 : 1; heroCrop = { x: s.x * k, y: s.y * k, w: s.w * k, h: s.h * k }; cropWhy = `device screen found (pass ${cf} none to keep the whole image)`; } }
 	const heroNat = heroImg.nw / heroImg.w;
 	let trimmed = noTrim ? 'off (--no-trim)' : cropWhy === cf ? `the ${cf} box` : cropWhy.startsWith('device') ? 'device bezel (cut to the screen)' : cropArg === 'none' ? `nothing (${cf} none)` : 'nothing (no credit bar or backdrop found)', trim = [];
 	if (!noTrim && !heroCrop && cropArg !== 'none') { const t = trimChrome(heroImg, heroNat); if (t.box) { heroCrop = t.box; trim = t.cut; trimmed = t.cut.join('; '); cropWhy = `trimmed ${trimmed}`; } }
@@ -628,7 +635,9 @@ async function main() {
 	const trimLine = `trimmed: ${trimmed}${cursors.map((c) => `; cursor at ${c.x},${c.y} (leave it out)`).join('')}. Copy from ${trimmedFile} (${natBox ? `${natBox.w}x${natBox.h}` : `${heroImg.nw}x${heroImg.nh}`} px; local only, never upload it).`;
 	const ar = heroImg.w / heroImg.h, natW = heroImg.w * heroNat, phone = cropWhy.startsWith('device') || (ar < 0.6 && !(natW >= 1000 && (ar < 0.42 || ar > 0.5)));
 	const tvs = (Array.isArray(tokens?.viewports) ? tokens.viewports : [tokens?.viewports]).flatMap((x) => String(x || '').split(',')).map(sizeOf).filter(Boolean).sort((a, b) => a[0] - b[0]);
-	const vp = vpArg ? sizeOf(vpArg) : tvs.length ? (phone ? tvs[0] : tvs[tvs.length - 1]) : phone ? [390, 844] : [1440, 900];
+	const vp = ab ? ab : vpArg ? sizeOf(vpArg) : tvs.length ? (phone ? tvs[0] : tvs[tvs.length - 1]) : phone ? [390, 844] : [1440, 900];
+	const sheet = ab && cropWhy !== cf && Math.abs(Math.log(heroImg.w / heroImg.h * ab[1] / ab[0])) > 0.22;
+	const abLine = ab ? `artboard: the whole ${ab[0]}x${ab[1]} artboard (shown ${abShow}px wide) against the whole hero${cropWhy === cf ? ` cut to the ${cf} box` : ''}, letterboxed, never stretched or cut.${sheet ? ' sheet: the hero is not the artboard\'s shape; for one slide or post of it pass --hero-crop x,y,w,h --ref-size <imageW>x<imageH>.' : ''}` : null;
 	if (diff) {
 		const [vw, vh] = vp, P = part ? `Part ${part}: ` : '';
 		let dpr = Math.max(1, Math.min(3, Math.round(heroImg.w / vw))), shotSrc, covers = [], hasTime = null, box = null;
@@ -648,7 +657,8 @@ async function main() {
 			const dp = await open(dpr); covers = await dp.evaluate(COVERS, { sel: null }); hasTime = await dp.evaluate(TIME);
 			shotSrc = 'data:image/png;base64,' + (await dp.screenshot({ type: 'png' })).toString('base64');
 		}
-		let dImg = await decode(shotSrc, 16000), H, band = 0;
+		let dImg = await decode(shotSrc, 16000), H, band = 0, padMask = null;
+		if (ab) { const z = Math.min(dpr, 1200 / Math.max(vw, vh)), L = letterbox(heroImg, Math.round(vw * z), Math.round(vh * z)); heroImg = L.img; if (L.padded) padMask = L.pad; }
 		const cw = part ? box.w : vw, W = Math.min(part ? dImg.w : vw * dpr, heroImg.w), f = W / cw, hs = Math.round(cw * dpr / heroImg.w * 100) / 100, sz = (im) => (im.w === W ? im : resize(im, W, Math.max(1, Math.round(im.h * W / im.w))));
 		let hImg = sz(heroImg); dImg = sz(dImg);
 		const fit = (im, h) => { if (im.h > h) return crop(im, 0, 0, im.w, h); if (im.h === h) return im; const d = new Uint8ClampedArray(im.w * h * 4); d.set(im.d); for (let i = im.d.length; i < d.length; i += 4) d.set([255, 0, 255, 255], i); return { w: im.w, h, d }; };
@@ -656,6 +666,7 @@ async function main() {
 		else { H = Math.min(Math.round(vh * f), hImg.h); hImg = crop(hImg, 0, 0, W, H); dImg = dImg.h >= H ? crop(dImg, 0, 0, W, H) : resize(dImg, W, H); }
 		const rects = covers.map((c) => ({ kind: c.kind, x: c.x * f, y: c.y * f, w: c.w * f, h: c.h * f })), mask = new Uint8Array(W * H);
 		for (const b of rects) for (let y = Math.max(0, Math.round(b.y)); y < Math.min(H, Math.round(b.y + b.h)); y++) mask.fill(1, y * W + Math.max(0, Math.round(b.x)), y * W + Math.min(W, Math.round(b.x + b.w)));
+		if (padMask) for (let i = 0; i < mask.length; i++) mask[i] |= padMask[i];
 		const cssPerHeroPx = Math.round(cw / heroImg.w * 1000) / 1000, regions = markSkips(regionMatch(hImg, dImg, DIFF_TOL, mask, !!part), rects), match = scoredMatch(regions.map(({ skip, ...r }) => r)), { panel } = pixelDiff(hImg, dImg);
 		const skipped = regions.filter((r) => r.skip), pixel = scoredMatch(regions), done = P + doneLine(pixel, regions, !!part), k = Math.min(1, 2400 / H, 800 / W), small = (im) => (k < 1 ? resize(im, Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k))) : im);
 		const jf = join(out, 'diff.json'), shot = createHash('sha1').update(shotSrc).digest('hex').slice(0, 16); let prev = null; try { prev = JSON.parse(readFileSync(jf, 'utf8')); if ((prev.ref ?? prev.hero) !== hero || prev.sel !== (part ? selArg : undefined) || prev.pixel == null) prev = null; } catch {}
@@ -671,17 +682,18 @@ async function main() {
 		await browser.close();
 		const cd = color ? colorDelta(hImg, dImg) : null;
 		const now = { pixel, structure: meanStructure(regions), structureMin: minStructure(regions), done: done.startsWith(P + 'Done'), shot }, runs = (prev?.runs || 0) + 1;
-		const rec = { v: 1, tool: 'gb-fidelity', mode: part ? 'part' : 'diff', ...(part ? { part, sel: selArg, ref: hero, box, noRefBand: Math.round(band / f) } : { hero }), ...now, run: runs, size: [W, H], viewport: `${vw}x${vh}`, dpr, heroScale: hs, cssPerHeroPx, tolerance: DIFF_TOL, weights: DIFF, pixelMatch: match, regions, notScored: skipped.map((r) => ({ name: r.name, kind: r.skip })), limits: { ...DONE, maxNotScored: MAX_SKIP }, trimmed: trim, presentation: shown, cursors, warns: warns.map((w) => w.split(':')[0].slice(5)), crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([q, v]) => [q, Math.round(v)])) : null, ...(cd ? { colorDelta: cd } : {}), ms: Date.now() - t0 };
+		const rec = { v: 1, tool: 'gb-fidelity', mode: part ? 'part' : 'diff', ...(part ? { part, sel: selArg, ref: hero, box, noRefBand: Math.round(band / f) } : { hero }), ...now, run: runs, size: [W, H], viewport: `${vw}x${vh}`, dpr, heroScale: hs, cssPerHeroPx, tolerance: DIFF_TOL, weights: DIFF, pixelMatch: match, regions, notScored: skipped.map((r) => ({ name: r.name, kind: r.skip })), limits: { ...DONE, maxNotScored: MAX_SKIP }, trimmed: trim, presentation: shown, cursors, warns: warns.map((w) => w.split(':')[0].slice(5)), crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([q, v]) => [q, Math.round(v)])) : null, ...(cd ? { colorDelta: cd } : {}), ...(ab ? { artboard: { size: `${vw}x${vh}`, displayWidth: abShow, sheet: !!sheet, letterboxed: !!padMask } } : {}), ms: Date.now() - t0 };
 		const best = part && prev && (prev.done !== now.done ? prev.done : prev.structure > now.structure) ? prev : rec;
 		writeFileSync(jf, JSON.stringify({ ...best, runs, last: { run: runs, ...now } }, null, 1));
 		console.log(trimLine);
-		if (presLine) console.log(presLine);
+		if (presLine && !sheet) console.log(presLine);
+		if (abLine) console.log(abLine);
 		if (part) console.log(`${P}the ${heroImg.w}x${heroImg.h} px ref at the width of ${selArg} (${box.w}x${box.h} CSS px) is ${Math.round(heroImg.h * cw / heroImg.w)} CSS px tall; 1 ref px is ${cssPerHeroPx} CSS px.${band ? ` no-ref band: ${Math.round(band / f)}px at the bottom (not scored)` : ''}`);
-		else console.log(`Hero scale: the ${heroImg.w}x${heroImg.h} px hero is shown ${hs}x, at the ${vw} px viewport width${dpr !== 1 ? ` (${dpr}x pixels)` : ''}: 1 hero px is ${cssPerHeroPx} CSS px. Build at ${vw}x${vh}.`);
+		else if (!ab) console.log(`Hero scale: the ${heroImg.w}x${heroImg.h} px hero is shown ${hs}x, at the ${vw} px viewport width${dpr !== 1 ? ` (${dpr}x pixels)` : ''}: 1 hero px is ${cssPerHeroPx} CSS px. Build at ${vw}x${vh}.`);
 		console.log(`Pixel match: ${pixel}%${skipped.length ? ` over scored regions (${match}% all)` : ''}`);
 		console.log('Regions, pixel match % / structure % (edges where the hero has them; - when flat in both):');
 		for (let r = 0; r < 3; r++) console.log('  ' + regions.slice(r * 3, r * 3 + 3).map((x) => (x.skip ? `${x.name} ${x.skip}, not scored` : `${x.name} ${x.match}% / ${x.structure ?? '-'}`).padEnd(25)).join(' ').trimEnd());
-		console.log(`The draft's ${part ? `${selArg} box (${box.w}x${box.h} CSS px)` : 'first screen'} at ${at} against the ${part ? `ref for ${part}` : 'hero'} (${cropWhy}); a pixel matches when every channel is within ${DIFF_TOL} (${DIFF.dark} on dark), edge pixels count ${DIFF.edge}x. Look at ${file}${rows.length ? ` and ${rfile} (the ${rows.length} worst regions)` : ''}, local only: never upload them.`);
+		console.log(`The draft's ${part ? `${selArg} box (${box.w}x${box.h} CSS px)` : ab ? 'whole artboard' : 'first screen'} at ${at} against the ${part ? `ref for ${part}` : 'hero'} (${cropWhy}); a pixel matches when every channel is within ${DIFF_TOL} (${DIFF.dark} on dark), edge pixels count ${DIFF.edge}x. Look at ${file}${rows.length ? ` and ${rfile} (the ${rows.length} worst regions)` : ''}, local only: never upload them.`);
 		if (cd) for (const l of colorLines(cd)) console.log(l);
 		for (const w of warns) console.log(w);
 		console.log(done);
@@ -690,7 +702,8 @@ async function main() {
 		return;
 	}
 	let heroCut = false; const heroFull = heroImg, ch = Math.round(heroImg.w * vp[1] / vp[0]);
-	if (heroImg.h > ch + 1) { heroImg = crop(heroImg, 0, 0, heroImg.w, ch); heroCrop = { x: heroCrop?.x ?? 0, y: heroCrop?.y ?? 0, w: heroImg.w, h: ch }; heroCut = true; cropWhy = (heroCrop && cropWhy !== 'whole image' ? cropWhy + ', ' : '') + 'cut to its first screen'; }
+	if (ab) { const k = Math.min(heroImg.w / vp[0], heroImg.h / vp[1]); heroImg = letterbox(heroImg, Math.max(1, Math.round(vp[0] * k)), Math.max(1, Math.round(vp[1] * k))).img; cropWhy += ', letterboxed into the artboard'; }
+	else if (heroImg.h > ch + 1) { heroImg = crop(heroImg, 0, 0, heroImg.w, ch); heroCrop = { x: heroCrop?.x ?? 0, y: heroCrop?.y ?? 0, w: heroImg.w, h: ch }; heroCut = true; cropWhy = (heroCrop && cropWhy !== 'whole image' ? cropWhy + ', ' : '') + 'cut to its first screen'; }
 	let draftImg, dom = null, page = null, draftSrc, arts = [];
 	if (draftImage) { draftSrc = await imageData(draftImage); const full = await decode(draftSrc, 4000), h = Math.min(full.h, Math.round(full.w * vp[1] / vp[0])); draftImg = crop(full, 0, 0, full.w, h); }
 	else {
@@ -702,8 +715,9 @@ async function main() {
 		for (const a of arts) { const shot = await page.locator(`[data-gb-art="${a.i}"]`).screenshot({ type: 'png', timeout: 5000 }).catch(() => null); if (shot) a.img = await decode('data:image/png;base64,' + shot.toString('base64'), 4000); }
 	}
 	const shape = [vp[0], Math.round(vp[0] * heroImg.h / heroImg.w)], dh = Math.round(draftImg.w * shape[1] / shape[0]); if (draftImg.h > dh + 1) draftImg = crop(draftImg, 0, 0, draftImg.w, dh);
-	const ts = heroTypeArg ?? tokens?.craft?.spec?.typeScale ?? tokens?.typeScale, heroType = typeRatio(ts), draftType = dom?.typeRatio ?? null, pixel = scoredMatch(regionMatch(resize(heroImg, draftImg.w, draftImg.h), draftImg));
-	const fd = features(draftImg, shape), fh = features(heroImg, shape), { scores, far, raw } = compare(fd, fh, { draftType, heroType, pixel });
+	const ts = heroTypeArg ?? tokens?.craft?.spec?.typeScale ?? tokens?.typeScale, heroType = typeRatio(ts), draftType = dom?.typeRatio ?? null, pixel = ab ? ((L) => scoredMatch(markSkips(regionMatch(L.img, draftImg, DIFF_TOL, L.padded ? L.pad : null), [])))(letterbox(heroFull, draftImg.w, draftImg.h)) : scoredMatch(regionMatch(resize(heroImg, draftImg.w, draftImg.h), draftImg));
+	const floorAt = ab && dom?.bodyPx ? dom.bodyPx * abShow / ab[0] - (dom.ar ? 17 : 16) : null, floorRaised = floorAt != null && floorAt >= -0.5 && floorAt < 2.5;
+	const fd = features(draftImg, shape, { flat: !!ab }), fh = features(heroImg, shape, { flat: !!ab }), { scores, far, raw } = compare(fd, fh, { draftType, heroType, pixel, floorRaised });
 	const detail = { draft: { imageShare: r2(fd.photo), domImageShare: dom ? r2(dom.imageShare) : null, typeRatio: r2(draftType), bodyPx: dom?.bodyPx ?? null, largestPx: dom?.largestPx ?? null, ink: r2(fd.ink * 1000), textPer100k: dom?.textPer100k ?? null, ground: fd.palette[0] ? hexOf(fd.palette[0].lab) : null },
 		hero: { imageShare: r2(fh.photo), typeRatio: r2(heroType), typeFrom: heroType ? (heroTypeArg ? '--hero-type' : tokens?.craft?.spec?.typeScale ? 'tokens craft.spec.typeScale' : 'tokens typeScale') : null, ink: r2(fh.ink * 1000), ground: fh.palette[0] ? hexOf(fh.palette[0].lab) : null, size: [heroImg.w, heroImg.h], crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([k, v]) => [k, Math.round(v * heroNat)])) : null, cut: heroCut, cropWhy, trimmed: trim, presentation: shown } };
 	const pairs = [];
@@ -723,25 +737,28 @@ async function main() {
 		} catch (e) { row.error = String(e.message || e).split('\n')[0]; }
 		pairs.push(row);
 	}
-	const fails = far.length >= 2 ? [`FAIL hero-far: ${far.length} of 5 axes far from the hero (${far.join(', ')}); copy the hero's structure again (grid, type sizes, pictures, density)`] : [];
-	const copied = copiedArt(arts, [{ ref: 'hero', img: heroFull, c: heroFull.w / vp[0], nat: heroNat }, ...pairs.filter((x) => x.img).map((x) => ({ ref: x.part, img: x.img, c: x.img.w / vp[0], nat: x.nat }))]);
+	const counted = wild ? far.filter((a) => a !== 'layout') : far, advisory = wild && far.includes('layout') ? ['layout'] : [];
+	const fails = counted.length >= 2 ? [`FAIL hero-far: ${counted.length} of 5 axes far from the hero (${counted.join(', ')}); copy the hero's structure again (grid, type sizes, pictures, density)`] : [];
+	const copied = copiedArt(arts, [{ ref: 'hero', img: heroFull, c: ab ? Math.min(heroFull.w / vp[0], heroFull.h / vp[1]) : heroFull.w / vp[0], nat: heroNat }, ...pairs.filter((x) => x.img).map((x) => ({ ref: x.part, img: x.img, c: x.img.w / vp[0], nat: x.nat }))]);
 	for (const c of copied) fails.push(`FAIL copied-art: ${c.sel} matches ${c.ref === 'hero' ? 'the hero' : `the ref "${c.ref}"`} at ${c.at[0]},${c.at[1]}; draw or pick the product's own`);
-	const lines = axisLines(scores, far, raw, detail), cd = color ? colorDelta(heroImg, draftImg) : null;
-	const H0 = Math.min(900, vp[1]), sheetRows = [{ a: { src: draftSrc, crop: draftImage ? { x: 0, y: 0, w: draftImg.w, h: draftImg.h } : null }, b: { src: heroSrc, crop: heroCrop && { x: heroCrop.x * heroNat, y: heroCrop.y * heroNat, w: heroCrop.w * heroNat, h: heroCrop.h * heroNat } }, h: H0, labelA: `draft ${vp[0]}x${vp[1]}, first screen`, labelB: 'hero' }];
+	const lines = axisLines(scores, far, raw, { ...detail, wild, artboard: !!ab }), cd = color ? colorDelta(heroImg, draftImg) : null;
+	const H0 = Math.min(900, vp[1]), sheetRows = [{ a: { src: draftSrc, crop: draftImage ? { x: 0, y: 0, w: draftImg.w, h: draftImg.h } : null }, b: { src: heroSrc, crop: heroCrop && { x: heroCrop.x * heroNat, y: heroCrop.y * heroNat, w: heroCrop.w * heroNat, h: heroCrop.h * heroNat } }, h: H0, labelA: `draft ${vp[0]}x${vp[1]}, ${ab ? 'whole artboard' : 'first screen'}`, labelB: ab ? 'hero, whole' : 'hero' }];
 	for (const p of pairs.filter((x) => x.refSrc)) sheetRows.push({ a: { src: p.draftSrc }, b: { src: p.refSrc, crop: p.refCrop }, h: 520, labelA: `draft: ${p.part}`, labelB: `ref: ${p.part}${p.scores ? `  layout ${p.scores.layout}, palette ${p.scores.palette}` : ''}`, missing: p.error });
 	mkdirSync(out, { recursive: true });
 	const shot = join(out, 'fidelity.jpg'); writeFileSync(shot, Buffer.from(await blank.evaluate(SHEET, { rows: sheetRows, foot: [...lines, ...fails] }), 'base64'));
 	await browser.close();
-	const summary = { v: 1, tool: 'gb-fidelity', hero, viewport: `${vp[0]}x${vp[1]}`, scores, far, fails: [...new Set(fails.map((f) => f.split(':')[0].slice(5)))], limits: FAR, raw, detail, refs: pairs.map(({ draftSrc, refSrc, img, nat, ...p }) => p), copiedArt: copied.map(({ sel, ref, at }) => ({ sel, ref, at })), cursors, ...(cd ? { colorDelta: cd } : {}), ms: Date.now() - t0 };
+	const summary = { v: 1, tool: 'gb-fidelity', hero, viewport: `${vp[0]}x${vp[1]}`, scores, far, fails: [...new Set(fails.map((f) => f.split(':')[0].slice(5)))], limits: FAR, raw, detail, refs: pairs.map(({ draftSrc, refSrc, img, nat, ...p }) => p), copiedArt: copied.map(({ sel, ref, at }) => ({ sel, ref, at })), cursors, ...(cd ? { colorDelta: cd } : {}), ...(wild ? { wild: true, advisory } : {}), ...(ab ? { artboard: { size: `${vp[0]}x${vp[1]}`, displayWidth: abShow, sheet: !!sheet, floorRaised } } : {}), ms: Date.now() - t0 };
 	writeFileSync(join(out, 'fidelity.json'), JSON.stringify(summary, null, 1));
 	if (asJson) console.log(JSON.stringify(summary, null, 1));
 	else {
 		console.log(trimLine);
-		if (presLine) console.log(presLine);
-		console.log(`Draft first screen at ${vp[0]}x${vp[1]} against the hero (${cropWhy}):`);
+		if (presLine && !sheet) console.log(presLine);
+		if (abLine) console.log(abLine);
+		console.log(ab ? `Draft artboard at ${vp[0]}x${vp[1]} against the whole hero (${cropWhy}):` : `Draft first screen at ${vp[0]}x${vp[1]} against the hero (${cropWhy}):`);
 		for (const l of lines) console.log(l);
 		if (cd) for (const l of colorLines(cd)) console.log(l);
 		for (const p of pairs) console.log(p.error ? `pair ${p.part}: ${p.error}` : `pair ${p.part}: layout ${p.scores.layout}, palette ${p.scores.palette}, imagery ${p.scores.imagery} (${p.found})`);
+		if (advisory.length) console.log(`WARN layout-far: layout ${scores.layout}; a wild card (--wild): advice, not a FAIL; say why in the reply`);
 		for (const f of fails) console.log(f);
 		console.log(`Look at ${shot} (local only, never upload it). Pass ${join(out, 'fidelity.json')} as fidelity.`);
 	}
