@@ -1,4 +1,4 @@
-// gb-tools v19: the fetch tag.
+// gb-tools v21: the fetch tag.
 // gb-lint: motion, phone and 14px floor checks. node gb-lint.mjs <file.html> [--fix] [--measure-dir <dir>] [--artboard]
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"; import { join, resolve } from "node:path";
 const argv = process.argv.slice(2), ti = argv.indexOf("--tokens"), mi = argv.indexOf("--measure-dir"), file = argv.find((a, i)=>!a.startsWith("--") && (ti < 0 || i!==ti + 1) && (mi < 0 || i!==mi + 1));
@@ -63,7 +63,7 @@ buf += ch;
 }
 if(small.length) add("lint-small-type", `${small.length} rule(s) set type under 14px: nothing read goes under 14px, body 16px (17px Arabic)`, small.slice(0, 3).join("; ").slice(0, 200), small.length >= 3 ? "FAIL" : "WARN");
 if(/\b100vh\b/.test(css)) add("lint-100vh", "100vh", "use 100dvh (app shell) or 100svh (hero)");
-if(/(transition|animation)\s*:/.test(css) && !/prefers-reduced-motion/.test(css)) add("lint-no-reduced-motion", "no prefers-reduced-motion block", "add the still version");
+if((ab ? /@keyframes|animation(-name)?\s*:\s*(?!none\b)/.test(css) || /requestAnimationFrame|gsap|\.animate\(|window\.seek/.test(src) : /(transition|animation)\s*:/.test(css)) && !/prefers-reduced-motion/.test(css)) add("lint-no-reduced-motion", "no prefers-reduced-motion block", "add the still version");
 if(!ab && !/-webkit-tap-highlight-color\s*:\s*transparent/.test(css)) add("lint-tap-highlight", "tap highlight not removed", "html { -webkit-tap-highlight-color: transparent }");
 const vp = (src.match(/<meta[^>]+name=["']viewport["'][^>]*>/i) || [""])[0];
 if(/<html/i.test(src) && !ab){

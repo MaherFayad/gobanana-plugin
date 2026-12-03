@@ -1,5 +1,6 @@
-// gb-tools v19: the fetch tag.
+// gb-tools v21: the fetch tag.
 // gb-fidelity: a draft against its hero, pixels and the DOM only, no AI; the hero and refs are read in memory
+// hero-led (owner M): the look follows the hero; a near copy of any one reference FAILs
 import { guard } from './gb-guard.mjs';
 import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; import { createHash } from 'node:crypto';
@@ -289,6 +290,12 @@ lum[c] += lab.L[i]; edge[c] += e; cnt[c]++; if(!inPhoto(x, y)){ ink += e; inkN++
 for(let c = 0; c < lum.length; c++){ lum[c] /= cnt[c] || 1; edge[c] /= cnt[c] || 1; }
 return { size: [W, H], grid: [gw, gh], lum, edge, ink: ink / (W * H), palette: palette(lab, W * H), photo: mask.share };
 }
+export function panels(img){ // ink repeating along an axis, or 1 to 3 inner gutters each way
+const k = Math.min(1, 200 / img.w), w = Math.max(1, Math.round(img.w * k)), h = Math.max(1, Math.round(img.h * k)), a = k < 1 ? resize(img, w, h) : img, g = (x, y)=>{ const i = (y * a.w + x) * 4; return 0.299 * a.d[i] + 0.587 * a.d[i + 1] + 0.114 * a.d[i + 2]; };
+const axis = (n, m, at)=>{ const lo = [], hi = []; for(let i = 0; i < n; i++){ let l = 255, u = 0; for(let j = 0; j < m; j++){ const v = at(i, j); l = Math.min(l, v); u = Math.max(u, v); } lo.push(l); hi.push(u); } const p = hi.map((u, i)=>u - lo[i]), flat = p.map(v=>v <= 6);
+let gut = 0; for(let i = 1; i < n; i++) if(flat[i] && !flat[i - 1]){ let e = i; while(e < n && flat[e]) e++; if(i > n * 0.15 && e < n * 0.85) gut++; }
+const rep = [2, 3, 4].some(d=>{ const s = Math.round(n / d), x = p.slice(0, n - s), y = p.slice(s), mx = x.reduce((q, v)=>q + v, 0) / x.length, my = y.reduce((q, v)=>q + v, 0) / y.length; let c = 0, vx = 0, vy = 0; x.forEach((v, i)=>{ c += (v - mx) * (y[i] - my); vx += (v - mx) ** 2; vy += (y[i] - my) ** 2; }); return vx > 0 && vy > 0 && c / Math.sqrt(vx * vy) > 0.8; }); return { gut, rep }; };
+const c = axis(a.w, a.h, (x, y)=>g(x, y)), r = axis(a.h, a.w, (y, x)=>g(x, y)); return c.rep || r.rep || (Math.min(c.gut, r.gut) >= 1 && Math.max(c.gut, r.gut) <= 3); }
 export function letterbox(img, W, H){
 const k = Math.min(W / img.w, H / img.h), w = Math.max(1, Math.min(W, Math.round(img.w * k))), h = Math.max(1, Math.min(H, Math.round(img.h * k))), x0 = (W - w) >> 1, y0 = (H - h) >> 1;
 const fill = medianRGB([...rowOf(img, 0), ...rowOf(img, img.h - 1), ...colOf(img, 0), ...colOf(img, img.w - 1)]), a = resize(img, w, h), d = new Uint8ClampedArray(W * H * 4), pad = new Uint8Array(W * H).fill(1);
@@ -324,9 +331,9 @@ for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let v = 0; for(let k = Ma
 for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let v = 0; for(let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) v = Math.max(v, t[k * w + x]); m[y * w + x] = v; }
 return { w, h, g, m };
 }
-export function structureMatch(ea, eb, x, y, w, h, mask){
+export function structureMatch(ea, eb, x, y, w, h, mask, dx = 0, dy = 0){
 let sa = 0, sb = 0, ra = 0, rb = 0, n = 0;
-for(let j = y; j < y + h; j++) for(let i = x; i < x + w; i++){ const k = j * ea.w + i, a = ea.g[k], b = eb.g[k]; if(mask?.[k]) continue; n++; sa += a; sb += b; ra += Math.min(a, eb.m[k]); rb += Math.min(b, ea.m[k]); }
+for(let j = Math.max(y, -dy); j < Math.min(y + h, ea.h - dy); j++) for(let i = Math.max(x, -dx); i < Math.min(x + w, ea.w - dx); i++){ const k = j * ea.w + i, q = k + dy * ea.w + dx, a = ea.g[k], b = eb.g[q]; if(mask?.[k]) continue; n++; sa += a; sb += b; ra += Math.min(a, eb.m[q]); rb += Math.min(b, ea.m[k]); }
 if(sa < n * STRUCT.flat && sb < n * STRUCT.flat) return null;
 const rec = sa ? ra / sa : 0, pre = sb ? rb / sb : 0;
 return rec + pre ? Math.round(2000 * rec * pre / (rec + pre)) / 10 : 0;
@@ -362,13 +369,14 @@ export const meanStructure = regions=>{ const v = sv(regions); return v.length ?
 export function doneLine(match, regions, part = false){
 const all = regions; regions = all.filter(r=>!r.skip); const skipped = all.length - regions.length;
 const low = regions.filter(r=>r.match < DONE.region).sort((p, q)=>p.match - q.match), flat = regions.filter(r=>r.structure != null && r.structure < DONE.structure).sort((p, q)=>p.structure - q.structure), short = [];
-if(skipped > MAX_SKIP && !flat.length) return `Not scorable: ${regions.length} of 9 regions scored (text and pictures are not): check diff.jpg by eye, go to step 2 and name it in the reply.`;
+if(skipped > MAX_SKIP && !flat.length) return `Not scorable: ${regions.length} of 9 regions scored (text and pictures are not): check diff.jpg by eye and name it in the reply.`;
 if(match < DONE.overall && !part) short.push(`overall ${match}% (needs ${DONE.overall}%)`);
 if(low.length && !part) short.push(`${low.length} region${low.length > 1 ? 's' : ''} under ${DONE.region}% pixels, worst ${low.slice(0, 3).map(r=>`${r.name} ${r.match}%`).join(', ')}`);
 if(flat.length) short.push(`${flat.length} region${flat.length > 1 ? 's' : ''} under ${DONE.structure} structure (edges not where the hero has them), worst ${flat.slice(0, 3).map(r=>`${r.name} ${r.structure}`).join(', ')}`);
 const left = skipped ? ` (${skipped} region${skipped > 1 ? 's' : ''} not scored: ${all.filter(r=>r.skip).map(r=>`${r.name} ${r.skip}`).join(', ')})` : '';
 return short.length ? `Not done: ${short.join('; ')}. Fix the worst regions first (regions.jpg).` : `Done: ${part ? `every region >= ${DONE.structure} structure (a part is scored on structure, so it stays done in the hero's palette)` : `overall >= ${DONE.overall}%, every region >= ${DONE.region}% pixels and >= ${DONE.structure} structure`}${left}`;
 }
+export function nearLine(regions){ const scored = regions.filter(r=>!r.skip).length; if(regions.length - scored > MAX_SKIP) return `Not scorable: ${scored} of 9 regions scored: check diff.jpg by eye for a near copy.`; const n = nearCopy(regions), at = `pixel ${n.pixel}%, structure ${n.structure ?? '-'} against the hero (a copy from structure ${NEAR.structure}, or pixel ${NEAR.pixel}% with structure ${NEAR.withStructure})`; return n.near ? `FAIL near-copy: ${at}; keep its look, compose the layout from the hero and the keeps` : `Hero-led, not a copy: ${at}.`; }
 export function statusBarRow(img, k = 1){
 const { w } = img, y0 = Math.round(6 * k), y1 = Math.min(img.h, Math.round(50 * k)); if(y1 - y0 < 8 || w < 100) return false;
 const II = lumIntegral(img), W1 = img.w + 1, r = Math.max(3, Math.round(7 * k)), col = new Uint8Array(w), inkRows = new Set();
@@ -376,10 +384,10 @@ const mean = (x, y)=>{ const ax = Math.max(0, x - r), bx = Math.min(w, x + r + 1
 const ls = []; for(let y = y0; y < y1; y++) for(let x = 0; x < w; x += 3) ls.push(lumOf(rgbAt(img, x, y))); ls.sort((a, b)=>a - b); const md = ls[ls.length >> 1];
 for(let y = y0; y < y1; y++) for(let x = 0; x < w; x++){ const v = lumOf(rgbAt(img, x, y)); if(Math.abs(v - mean(x, y)) > 40 && Math.abs(v - md) > 40){ col[x] = 1; if(x < w * 0.36) inkRows.add(y); } }
 const runs = (a, b)=>{ let n = 0, on = false, first = -1, last = -1; for(let x = Math.round(a); x < Math.round(b); x++){ if(col[x] && !on) n++; on = !!col[x]; if(col[x]){ if(first < 0) first = x; last = x; } } return { n, first, last }; };
-const L = runs(w * 0.03, w * 0.36), R = runs(w * 0.62, w * 0.97), tall = inkRows.size;
-const span = g=>g.last - g.first + 1;
+const L = runs(w * 0.03, w * 0.36), R = runs(w * 0.62, w * 0.97), tall = inkRows.size, span = g=>g.last - g.first + 1;
 return L.n >= 1 && L.n <= 4 && L.first < w * 0.2 && span(L) >= w * 0.06 && span(L) <= w * 0.22 && !col[Math.round(w * 0.37)] && R.n >= 1 && span(R) >= w * 0.08 && span(R) <= w * 0.32 && tall >= 5 * k && tall <= 20 * k;
 }
+const NO_BAR = `WARN no-status-bar: the hero has a status bar row and the draft's top 48px shows no time; keep it (time, signal, battery)`;
 export const COPY = { min: 64, bits: 6, flat: 16, colour: 0.7, structure: 80 };
 export function lumIntegral(img){
 const { w, h } = img, W1 = w + 1, s = new Float64Array(W1 * (h + 1));
@@ -439,35 +447,55 @@ return [`Colour, measured on a ${cd.grid} grid (draft minus hero; the draft lett
 }
 const ratioFar = (v, lim)=>v != null && (v > lim || v < 1 / lim);
 const clamp01 = x=>Math.max(0, Math.min(1, x));
-export function compare(d, h, { draftType = null, heroType = null, pixel = null, floorRaised = false, wordmark = false, typeClass = null } = {}){
+export const BAN = { near: 0.08 };
+export const unbanned = (pal, banned)=>{ const k = (pal || []).filter(c=>!banned.some(b=>dist(c.lab, b) < BAN.near)); return k.length ? k : pal || []; };
+export function drawnFrom(dp, allowed){ const s = dp.reduce((t, c)=>t + c.w, 0) || 1; return allowed.length ? dp.reduce((t, c)=>t + c.w * Math.min(...allowed.map(a=>dist(c.lab, a))), 0) / s * 100 : 0; }
+export function compare(d, h, { draftType = null, heroType = null, pixel = null, floorRaised = false, wordmark = false, typeClass = null, artboard = false, allowed = null, banned = [] } = {}){
 const layout = Math.max(0, (ssim(d.lum, h.lum, 0.002) + ssim(d.edge, h.edge, 0.0005)) / 2, pixel == null ? 0 : (pixel - 50) / 50);
-const paletteDE_ = paletteDE(d.palette, h.palette);
+const hp = unbanned(h.palette, banned), from = artboard && allowed ? [...hp.map(c=>c.lab), ...allowed] : null, paletteDE_ = from ? drawnFrom(d.palette, from) : paletteDE(d.palette, hp);
 const typeRatio_ = draftType && heroType ? draftType / heroType : null, typeSeen = typeRatio_ != null && (floorRaised || wordmark) && typeRatio_ < 1 ? 1 : typeRatio_, cls = typeClass?.ok;
 const top = Math.max(d.photo, h.photo), imageryGap = Math.abs(d.photo - h.photo);
 const densityRatio = (d.ink + 0.002) / (h.ink + 0.002);
 const byRatio = (v, lim)=>clamp01(1 - Math.abs(Math.log(v)) / (2 * Math.log(lim)));
-const scores = { layout: r2(clamp01(layout)), palette: r2(clamp01(1 - paletteDE_ / (2 * FAR.palette))), type: cls===false ? 0 : typeSeen == null ? (cls ? 1 : null) : r2(byRatio(typeSeen, FAR.type)),
+const scores = { layout: r2(clamp01(layout)), palette: r2(clamp01(1 - paletteDE_ / (2 * FAR.palette))), type: cls===false ? 0 : artboard ? (cls ? 1 : null) : typeSeen == null ? (cls ? 1 : null) : r2(byRatio(typeSeen, FAR.type)),
 imagery: r2(clamp01(1 - imageryGap / (top >= 0.12 ? top : 0.24))), density: r2(byRatio(densityRatio, FAR.density)) };
-const far = [layout < FAR.layout && 'layout', paletteDE_ > FAR.palette && 'palette', (cls===false || ratioFar(typeSeen, FAR.type)) && 'type', imageryFar(d.photo, h.photo) && 'imagery', ratioFar(densityRatio, FAR.density) && 'density'].filter(Boolean);
-return { scores, far, raw: { layout: r2(layout), pixel, paletteDE: r2(paletteDE_), typeRatio: r2(typeRatio_), ...(typeSeen!==typeRatio_ ? { [floorRaised ? 'typeFloorRaised' : 'typeWordmark']: true } : {}), ...(typeClass ? { typeClass } : {}), imageryDraft: r2(d.photo), imageryHero: r2(h.photo), densityRatio: r2(densityRatio) } };
+const far = [layout < FAR.layout && 'layout', paletteDE_ > FAR.palette && 'palette', (cls===false || (!artboard && ratioFar(typeSeen, FAR.type))) && 'type', imageryFar(d.photo, h.photo) && 'imagery', ratioFar(densityRatio, FAR.density) && 'density'].filter(Boolean);
+return { scores, far, raw: { layout: r2(layout), pixel, paletteDE: r2(paletteDE_), ...(from ? { paletteFrom: 'hero and tokens' } : {}), ...(hp!==h.palette && hp.length < h.palette.length ? { bannedLeftOut: h.palette.length - hp.length } : {}), typeRatio: r2(typeRatio_), ...(typeSeen!==typeRatio_ ? { [floorRaised ? 'typeFloorRaised' : 'typeWordmark']: true } : {}), ...(typeClass ? { typeClass } : {}), imageryDraft: r2(d.photo), imageryHero: r2(h.photo), densityRatio: r2(densityRatio) } };
 }
+export const NEAR = { structure: 70, pixel: 90, withStructure: 40, shift: 24 };
+// structure at the best shift of the draft (up to NEAR.shift px, 4px steps: the edge reach covers between), so a moved copy is still one
+export function shiftedStructure(a, b, regions, mask = null){ const ea = edgeMap(a), eb = edgeMap(b), on = regions.filter(r=>!r.skip); let best = null;
+for(let dy = -NEAR.shift; dy <= NEAR.shift; dy += 4) for(let dx = -NEAR.shift; dx <= NEAR.shift; dx += 4){ const v = on.map(r=>structureMatch(ea, eb, r.x, r.y, r.w, r.h, mask, dx, dy)).filter(x=>x!=null); if(v.length) best = Math.max(best ?? 0, v.reduce((t, x)=>t + x, 0) / v.length); }
+return best==null ? null : Math.round(best * 10) / 10; }
+export const nearRegions = (a, b, mask = null)=>{ const r = markSkips(regionMatch(a, b, DIFF_TOL, mask), []); r.shifted = shiftedStructure(a, b, r, mask); return r; };
+export function nearCopy(regions){ const pixel = scoredMatch(regions), m = meanStructure(regions), s = regions.shifted ?? null, structure = m==null && s==null ? null : Math.max(m ?? 0, s ?? 0); return { pixel, structure, near: regions.some(r=>!r.skip) && ((structure ?? 0) >= NEAR.structure || (pixel >= NEAR.pixel && (structure ?? 0) >= NEAR.withStructure)) }; }
 export function faceClass(ff){ const s = String(ff || '').toLowerCase(), k = t=>(/mono|code/.test(t) ? 'mono' : /sans|grot|gothic|system-ui/.test(t) ? 'sans' : /serif|slab/.test(t) ? 'serif' : /script|hand|cursive/.test(t) ? 'script' : null); return k(s.split(',')[0]) ?? k((s.match(/\b(sans-serif|serif|monospace|cursive|system-ui)\b/g) || []).pop() || ''); }
-export const heroFace = tc=>{ const d = tc && tc.from!=='default' ? tc.display : null; return d ? { cls: /serif|slab/.test(d) ? 'serif' : /mono|script/.test(d) ? d : 'sans', heavy: d==='heavy' } : null; };
+const clsOf = d=>(/serif|slab/.test(d) ? 'serif' : /mono|script/.test(d) ? d.match(/mono|script/)[0] : 'sans');
+export const heroFace = (tc, key = 'display')=>{ const d = tc && tc.from!=='default' ? tc[key] : null; return d ? { cls: clsOf(d), heavy: d==='heavy' } : null; };
+export function typeClassOf(tc, dom){
+const pairs = [], lead = dom?.display, fig = dom?.figureFace, hd = heroFace(tc), hf = heroFace(tc, 'figure');
+if(fig && hf){ const c = faceClass(fig.family); if(c) pairs.push({ what: 'figure', hero: hf.cls, draft: c, weight: fig.weight, ok: c===hf.cls }); }
+if(lead && hd && !/[\u0600-\u06FF]/.test(lead.text)){ const c = lead.outlined ? lead.face && (faceClass(lead.face) ?? clsOf(String(lead.face).toLowerCase())) : faceClass(lead.family); if(c) pairs.push({ what: lead.outlined ? 'outlined wordmark' : 'lead', hero: hd.cls, draft: c, weight: lead.weight, ...(hd.heavy ? { heavy: true } : {}), ok: c===hd.cls && (!hd.heavy || (lead.weight ?? 700) >= 700) }); }
+if(!pairs.length) return null;
+const bad = pairs.find(p=>!p.ok), p = bad ?? pairs.find(q=>q.what!=='figure') ?? pairs[0];
+return { hero: p.hero, draft: p.draft, weight: p.weight ?? null, ...(p.heavy ? { heavy: true } : {}), ...(pairs.length > 1 || p.what!=='lead' ? { pairs: pairs.map(({ what, hero, draft, ok })=>`${what} ${draft} vs ${hero}${ok ? '' : ' (far)'}`) } : {}), ok: !bad };
+}
 export function floorRaise(dom, show, w){ if(!dom?.bodyPx) return false; const run = dom.running!==false, d = dom.bodyPx * show / w - (run ? (dom.ar ? 17 : 16) : 14); return d >= -0.5 && d < (run ? 2.5 : 4.5); }
 export const numeralHero = (tokens, heroType)=>(heroType ?? 0) >= 12 || /\b(num|figure|digit)/i.test([tokens?.heroRef?.title, tokens?.heroRef?.craftSpec?.notes, tokens?.craft?.spec?.notes].filter(Boolean).join(' '));
 export function axisLines(scores, far, raw, detail = {}){
-const adv = detail.advisory ?? (detail.wild ? ['layout'] : []), f = a=>(far.includes(a) ? (adv.includes(a) ? 'WARN ' : 'FAR ') : 'ok  '), tc = raw.typeClass, cl = tc ? `class draft ${tc.draft} ${tc.weight} vs hero ${tc.hero}${tc.heavy ? ' heavy' : ''}` : '', dh = detail.hero || {}, dd = detail.draft || {}, sc = a=>String(scores[a]).padEnd(5);
+const adv = detail.advisory ?? (detail.wild ? ['layout'] : []), f = a=>(far.includes(a) ? (adv.includes(a) ? 'WARN ' : 'FAR ') : 'ok  '), tc = raw.typeClass, cl = tc ? `class draft ${tc.draft} ${tc.weight ?? ''} vs hero ${tc.hero}${tc.heavy ? ' heavy' : ''}${tc.pairs ? ` (${tc.pairs.join(', ')})` : ''}` : '', dh = detail.hero || {}, dd = detail.draft || {}, sc = a=>String(scores[a]).padEnd(5);
 return [
 `${f('layout')}layout   ${sc('layout')} where light, dark and busy areas sit (similarity ${raw.layout}${raw.pixel != null ? `, pixel match ${raw.pixel}%` : ''}; far under ${FAR.layout})`,
 `${f('palette')}palette  ${sc('palette')} dominant colours (dE ${raw.paletteDE}; far over ${FAR.palette})`,
-scores.type == null ? `ok  type     -     not measured: ${dh.typeRatio ? 'needs the page, not a screenshot' : 'pass --hero-type 56/16 or tokens with typeScale'}` : raw.typeRatio == null ? `${f('type')}type     ${sc('type')} ${cl}`
+scores.type == null && detail.artboard ? `ok  type     -     class not measured; size ratio draft ${dd.typeRatio ?? '-'} vs hero ${dh.typeRatio ?? '-'}${dd.figure ? `, the figure "${dd.figure}" not counted on either side` : ''}, said, never gated` : scores.type == null ? `ok  type     -     not measured: ${dh.typeRatio ? 'needs the page, not a screenshot' : 'pass --hero-type 56/16 or tokens with typeScale'}` : raw.typeRatio == null ? `${f('type')}type     ${sc('type')} ${cl}`
+: detail.artboard ? `${f('type')}type     ${sc('type')} largest over body text px, draft ${dd.typeRatio} vs hero ${dh.typeRatio} (${dh.typeFrom || 'tokens'}): ${raw.typeFloorRaised || raw.typeWordmark ? `counted as 1x (${raw.typeFloorRaised ? 'the body was raised to the floor' : 'the title is a word'})` : `${raw.typeRatio}x`}${dd.figure ? `, the figure "${dd.figure}" not counted on either side` : ''}; the size ratio is said, never gated${tc ? `; ${cl}` : ''}`
 : `${f('type')}type     ${sc('type')} largest over body text px (draft ${dd.typeRatio} vs hero ${dh.typeRatio}, ${raw.typeRatio}x; far past ${FAR.type}x${raw.typeFloorRaised ? '; the body was raised to the floor at display size, so a smaller ratio is not counted' : ''}${raw.typeWordmark ? '; the title is a word, never held to the hero numeral\'s ratio' : ''})${tc ? `; ${cl}` : ''}`,
 `${f('imagery')}imagery  ${sc('imagery')} photo share of the ${detail.artboard ? 'artboard, flat vector and printed textures not counted' : 'first screen'} (draft ${raw.imageryDraft} vs hero ${raw.imageryHero}; far when one has photos and the other under half as much)`,
 `${f('density')}density  ${sc('density')} edges outside photos (draft ${dd.ink} vs hero ${dh.ink}, ${raw.densityRatio}x; far past ${FAR.density}x)`,
 ];
 }
 
-function DOM(){
+function DOM(o = {}){
 const W = innerWidth, H = innerHeight, area = r=>Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0));
 const S = 24, cells = new Uint8Array(S * S), mark = r=>{ for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const x = (i + 0.5) * W / S, y = (j + 0.5) * H / S; if(x >= r.left && x < r.right && y >= r.top && y < r.bottom) cells[j * S + i] = 1; } };
 for(const e of document.body.querySelectorAll('*')){
@@ -476,11 +504,21 @@ const pic = e.matches('img,video,canvas') || (e.matches('svg') && e.querySelecto
 const r = e.getBoundingClientRect(); if(area(r) > 64) mark(r);
 }
 const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), els = new Map(), rg = document.createRange();
-for(let n = tw.nextNode(); n; n = tw.nextNode()){ const t = n.nodeValue.trim(), el = n.parentElement; if(!t || !el || el.closest('script,style,noscript,[hidden],[inert],.sr-only,.visually-hidden')) continue; rg.selectNodeContents(n); const r = rg.getBoundingClientRect(); if(!area(r)) continue; const cs = getComputedStyle(el); let op = 1; for(let a = el; a; a = a.parentElement) op *= +getComputedStyle(a).opacity; if(cs.visibility==='hidden' || op < 0.1) continue; const p0 = els.get(el); els.set(el, { px: parseFloat(cs.fontSize), len: (p0?.len || 0) + t.length, t: (p0 ? p0.t + ' ' : '') + t, ff: cs.fontFamily, fw: +cs.fontWeight, label: cs.textTransform==='uppercase' || !!el.closest('h1,h2,h3,h4,h5,h6,button,label,[role=heading]') }); }
-const T = [...els.values()], byLen = new Map(); for(const e of T) byLen.set(e.px, (byLen.get(e.px) || 0) + e.len);
+for(let n = tw.nextNode(); n; n = tw.nextNode()){ const t = n.nodeValue.trim(), el = n.parentElement; if(!t || !el || el.closest('script,style,noscript,[hidden],[inert],.sr-only,.visually-hidden')) continue; rg.selectNodeContents(n); const r = rg.getBoundingClientRect(); if(!area(r)) continue; const cs = getComputedStyle(el); let op = 1; for(let a = el; a; a = a.parentElement) op *= +getComputedStyle(a).opacity; if(cs.visibility==='hidden' || op < 0.1) continue; const p0 = els.get(el); els.set(el, { px: parseFloat(cs.fontSize), len: (p0?.len || 0) + t.length, t: (p0 ? p0.t + ' ' : '') + t, ff: cs.fontFamily, fw: +cs.fontWeight, label: cs.textTransform==='uppercase' || !!el.closest('h1,h2,h3,h4,h5,h6,button,label,[role=heading]'), fig: !!el.closest('[data-figure]') }); }
+for(const [el, e] of els) e.el = el;
+const NUM = /^[^\p{L}\d]{0,3}\d[\d.,:/]*\s*(%|[kKmMbBxX+]|bn|mn)?[^\p{L}\d]{0,2}$/u, T0 = [...els.values()], top = [...T0].sort((a, b)=>b.px - a.px)[0];
+let fr = top?.el; while(fr && fr.parentElement && fr.parentElement!==document.body && fr.parentElement.textContent.trim().length <= 12) fr = fr.parentElement;
+const figTop = o.ab && top && NUM.test((fr?.textContent || '').trim()) && !T0.some(e=>e.px===top.px && !fr.contains(e.el)) ? fr : null;
+const figs = o.ab ? T0.filter(e=>e.fig || (figTop && figTop.contains(e.el))) : [], T = T0.filter(e=>!figs.includes(e)), byLen = new Map(); for(const e of T) byLen.set(e.px, (byLen.get(e.px) || 0) + e.len);
 const body = [...byLen.entries()].filter(([px])=>px >= 12).sort((a, b)=>b[1] - a[1])[0]?.[0] ?? null, largest = T.reduce((m, e)=>Math.max(m, e.px), 0) || null;
-const lead = T.reduce((m, e)=>(!m || e.px > m.px ? e : m), null), running = T.some(e=>!e.label && e.t.split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).length >= 6);
-return { running, display: lead ? { text: lead.t.slice(0, 40), family: lead.ff, weight: lead.fw } : null, ar: /^ar/i.test(document.documentElement.lang), imageShare: cells.reduce((s, v)=>s + v, 0) / (S * S), bodyPx: body, largestPx: largest, typeRatio: body && largest ? largest / body : null, textPer100k: Math.round(T.length / (W * H) * 1e6) / 10 };
+const big = q=>q.reduce((m, e)=>(!m || e.px > m.px ? e : m), null), worded = T.filter(e=>/\p{L}{2}/u.test(e.t)), stat = big(T.filter(e=>NUM.test(e.t.trim()) && e.px >= (body ?? 16) * 1.6));
+let lead = big(worded.length ? worded : T); const running = T.some(e=>!e.label && e.t.split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).length >= 6);
+let outl = null; if(o.ab) for(const v of document.querySelectorAll('svg')){ if(v.parentElement?.closest('svg') || v.querySelector('text')) continue; const r = v.getBoundingClientRect(), cs = getComputedStyle(v); if(!area(r) || cs.visibility==='hidden' || +cs.opacity < 0.1) continue;
+const lab = (v.getAttribute('aria-label') || v.querySelector('title')?.textContent || '').trim(), mk = v.closest('[data-brand],[data-wordmark],[data-face]'); if(!mk && !(/\p{L}{2}/u.test(lab) && (/logo|wordmark|lockup|logotype/i.test(lab) || r.width >= r.height * 2.5))) continue;
+if(r.height > (lead?.px ?? 0) && (!outl || r.height > outl.px)) outl = { t: lab || 'wordmark', px: r.height, face: mk?.getAttribute('data-face') || null, fw: +(mk?.getAttribute('data-weight') || 0) || null, outlined: true }; }
+if(outl) lead = outl;
+const fg = figs.length ? big(figs) : stat;
+return { ...(figs.length ? { figure: (figTop?.textContent || figs[0].t).trim().slice(0, 40) } : {}), ...(fg ? { figureFace: { family: fg.ff, weight: fg.fw } } : {}), running, display: lead ? { text: lead.t.slice(0, 40), family: lead.ff ?? null, weight: lead.fw, ...(lead.outlined ? { outlined: true, face: lead.face } : {}) } : null, ar: /^ar/i.test(document.documentElement.lang), imageShare: cells.reduce((s, v)=>s + v, 0) / (S * S), bodyPx: body, largestPx: largest, typeRatio: body && largest ? largest / body : null, textPer100k: Math.round(T.length / (W * H) * 1e6) / 10 };
 }
 function PART({ part, selector }){
 if(selector) return document.querySelector(selector) ? selector : null;
@@ -581,7 +619,7 @@ return c.toDataURL('image/jpeg', 0.88).split(',')[1];
 const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml' };
 export async function imageData(src){
 if(/^https?:/i.test(src)){
-const r = await fetch(src, { signal: AbortSignal.timeout(20000), headers: { accept: 'image/*' } }); if(!r.ok) throw new Error(`HTTP ${r.status} for ${src}${r.status===401 || r.status===403 ? ': the host refuses scripts; never work around it, copy it by eye' : ''}`);
+const r = await fetch(src, { signal: AbortSignal.timeout(20000), headers: { accept: 'image/*' } }); if(!r.ok) throw new Error(`HTTP ${r.status} for ${src}${r.status===401 || r.status===403 ? ': the host refuses scripts; never work around it, judge it by eye' : ''}`);
 const b = Buffer.from(await r.arrayBuffer()); if(b.length > 20 << 20) throw new Error(`over 20 MB: ${src}`);
 const ct = (r.headers.get('content-type') || '').split(';')[0].trim(), ext = new URL(src).pathname.split('.').pop().toLowerCase();
 return `data:${/^image\//.test(ct) ? ct : MIME[ext] || 'image/jpeg'};base64,${b.toString('base64')}`;
@@ -597,8 +635,9 @@ const i = s.indexOf('='), part = s.slice(0, i).trim(), rest = s.slice(i + 1).tri
 return m ? { part, selector: m[1].trim(), url: m[2].trim() } : { part, selector: null, url: rest };
 });
 }
-export function typeRatio(v){
-const n = String(v ?? '').match(/\d+(?:\.\d+)?/g)?.map(Number).filter(x=>x > 0) ?? [];
+export function typeRatio(v, dropTop = false){
+let n = String(v ?? '').match(/\d+(?:\.\d+)?/g)?.map(Number).filter(x=>x > 0) ?? [];
+if(dropTop && n.length >= 3){ const m = Math.max(...n); n = n.filter((x, i)=>x!==m || n.indexOf(m)!==i); }
 if(n.length===1) return n[0] >= 1 && n[0] <= 12 ? n[0] : null;
 const body = n.filter(x=>x >= 12).sort((a, b)=>Math.abs(a - 16) - Math.abs(b - 16))[0];
 return n.length && body ? Math.max(...n) / body : null;
@@ -607,14 +646,14 @@ const sizeOf = s=>{ const m = /^(\d{3,4})x(\d{3,4})$/.exec(String(s).trim()); re
 
 async function main(){
 const args = process.argv.slice(2), opt = n=>{ const i = args.indexOf('--' + n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = n=>{ const i = args.indexOf('--' + n); return i < 0 ? false : (args.splice(i, 1), true); };
-const heroArg = opt('hero'), heroTypeArg = opt('hero-type'), refsArg = opt('refs'), vpArg = opt('viewport'), tp = opt('tokens'), heroCropArg = opt('hero-crop'), draftImage = opt('draft-image'), asJson = flag('json'), diff = flag('diff'), color = flag('color'), noTrim = flag('no-trim'), abArg = opt('artboard'), dwArg = opt('display-width'), wild = flag('wild'), kindArg = opt('kind');
+const heroArg = opt('hero'), heroTypeArg = opt('hero-type'), refsArg = opt('refs'), vpArg = opt('viewport'), tp = opt('tokens'), heroCropArg = opt('hero-crop'), draftImage = opt('draft-image'), asJson = flag('json'), diff = flag('diff'), color = flag('color'), noTrim = flag('no-trim'), abArg = opt('artboard'), dwArg = opt('display-width'), wild = flag('wild'), kindArg = opt('kind'), sheetArg = flag('sheet');
 const part = opt('part'), refArg = opt('ref'), refCropArg = opt('ref-crop'), rsArg = opt('ref-size'), selArg = opt('sel'), hero = part ? refArg : heroArg, cropArg = part ? refCropArg : heroCropArg ?? refCropArg;
 const slug = v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'part', cf = part || !heroCropArg && refCropArg ? '--ref-crop' : '--hero-crop';
 const out = join(resolve(opt('out') || join(process.env.TMPDIR || '/tmp', 'gb', 'fidelity')), part ? `part-${slug(part)}` : ''), target = args[0];
-const usage = why=>{ if(why) console.error(why); console.error('usage: node gb-fidelity.mjs <draft.html|url> --hero <image> [--diff] [--refs "part=url,part=sel:<css>|url"] [--tokens t.json] [--hero-type 56/16] [--hero-crop|--ref-crop x,y,w,h|none [--ref-size WxH]] [--artboard WxH [--display-width 390] [--kind logo]] [--wild]\n   or: node gb-fidelity.mjs <draft.html|url> --diff --part <name> --ref <image> [--ref-crop x,y,w,h] --sel "<css>"\n   or: --draft-image <png> in place of the page; all take [--viewport 390x844] [--no-trim] [--out dir] [--json]; the hero check and --diff take [--color]'); process.exit(2); };
+const usage = why=>{ if(why) console.error(why); console.error('usage: node gb-fidelity.mjs <draft.html|url> --hero <image> [--diff] [--refs "part=url,part=sel:<css>|url"] [--tokens t.json] [--hero-type 56/16] [--hero-crop|--ref-crop x,y,w,h|none [--ref-size WxH]] [--artboard WxH [--display-width 368] [--kind logo] [--sheet]] [--wild]\n   or: node gb-fidelity.mjs <draft.html|url> --diff --part <name> --ref <image> [--ref-crop x,y,w,h] --sel "<css>"\n   or: --draft-image <png> in place of the page; all take [--viewport 390x844] [--no-trim] [--out dir] [--json]; the hero check and --diff take [--color]'); process.exit(2); };
 if(!hero || (!target && !draftImage) || [heroArg, heroTypeArg, refsArg, vpArg, tp, heroCropArg, draftImage, part, refArg, refCropArg, rsArg, selArg, abArg, dwArg].some(v=>v===undefined || /^--/.test(v ?? ''))) usage();
-if((dwArg != null && (!abArg || !(+dwArg >= 100 && +dwArg <= 4000))) || (abArg && part != null)) usage('--display-width takes the px the artboard is shown at (390), with --artboard; --artboard never takes --part');
-const ab = sizeOf(abArg), abShow = ab ? (dwArg != null ? +dwArg : ab[0]===1080 ? 390 : ab[0]) : null;
+if((dwArg != null && (!abArg || !(+dwArg >= 100 && +dwArg <= 4000))) || (abArg && part != null)) usage('--display-width takes the px the artboard is shown at (368), with --artboard; --artboard never takes --part');
+const ab = sizeOf(abArg), abShow = ab ? (dwArg != null ? +dwArg : ab[0]===1080 ? 368 : ab[0]) : null;
 if(part != null && color) usage('--color compares the whole first screen with the hero; leave out --part');
 if(part != null && (!diff || !refArg || !selArg || !target || draftImage)) usage('--part needs --diff, --ref <image>, --sel "<css>" and the draft page');
 for(const [n, v] of [['viewport', vpArg], ['ref-size', rsArg], ['artboard', abArg]]) if(v && !sizeOf(v)) usage(`--${n} takes WIDTHxHEIGHT, for example 390x844 (got "${v}")`);
@@ -634,17 +673,17 @@ const heroNat = heroImg.nw / heroImg.w;
 let trimmed = noTrim ? 'off (--no-trim)' : sb ? `the hero's screen box ${[sb.x, sb.y, sb.w, sb.h]}` : cropWhy===cf ? `the ${cf} box` : cropWhy.startsWith('device') ? 'device bezel (cut to the screen)' : cropArg==='none' ? `nothing (${cf} none)` : 'nothing (no credit bar or backdrop found)', trim = [];
 if(!noTrim && !heroCrop && cropArg!=='none'){ const t = trimChrome(heroImg, heroNat); if(t.box){ heroCrop = t.box; trim = t.cut; trimmed = t.cut.join('; '); cropWhy = `trimmed ${trimmed}`; } }
 const shown = !noTrim && !heroCrop && cropArg!=='none' ? presentationHint(heroImg, heroNat) : null;
-const presLine = shown ? `presentation: the ${part ? 'ref' : 'hero'} looks like a page or phone shown over a backdrop (${shown}) and the trim cut nothing, so the backdrop is scored as the page. Run again with ${cf} x,y,w,h --ref-size <imageW>x<imageH> from the reference's screen box (search_references or get_snapshot: screen { x, y, w, h, imageW, imageH }); copy only what is inside it.` : null;
+const presLine = shown ? `presentation: the ${part ? 'ref' : 'hero'} looks like a page or phone shown over a backdrop (${shown}) and the trim cut nothing, so the backdrop is scored as the page. Run again with ${cf} x,y,w,h --ref-size <imageW>x<imageH> from the reference's screen box (search_references or get_snapshot: screen { x, y, w, h, imageW, imageH }); only what is inside it is the hero.` : null;
 if(heroCrop) heroImg = crop(heroImg, heroCrop.x, heroCrop.y, heroCrop.w, heroCrop.h);
 mkdirSync(out, { recursive: true }); const natBox = heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([q, v])=>[q, Math.round(v * heroNat)])) : null, trimmedFile = join(out, part ? 'ref-trimmed.png' : 'hero-trimmed.png');
 writeFileSync(trimmedFile, Buffer.from(await blank.evaluate(CROPPNG, { src: heroSrc, box: natBox }), 'base64'));
 const cursors = noTrim ? [] : findCursors(heroImg.w > 1600 ? resize(heroImg, 1600, Math.round(heroImg.h * 1600 / heroImg.w)) : heroImg).map(c=>{ const q = (heroImg.w > 1600 ? heroImg.w / 1600 : 1) * heroNat; return { x: Math.round(c.x * q), y: Math.round(c.y * q), w: Math.round(c.w * q), h: Math.round(c.h * q) }; });
-const trimLine = `trimmed: ${trimmed}${cursors.map(c=>`; cursor at ${c.x},${c.y} (leave it out)`).join('')}. Copy from ${trimmedFile} (${natBox ? `${natBox.w}x${natBox.h}` : `${heroImg.nw}x${heroImg.nh}`} px; local only, never upload it).`;
+const trimLine = `trimmed: ${trimmed}${cursors.map(c=>`; cursor at ${c.x},${c.y} (leave it out)`).join('')}. Look at ${trimmedFile} (${natBox ? `${natBox.w}x${natBox.h}` : `${heroImg.nw}x${heroImg.nh}`} px; local only, never upload it).`;
 const ar = heroImg.w / heroImg.h, natW = heroImg.w * heroNat, phone = cropWhy.startsWith('device') || (ar < 0.6 && !(natW >= 1000 && (ar < 0.42 || ar > 0.5)));
 const tvs = (Array.isArray(tokens?.viewports) ? tokens.viewports : [tokens?.viewports]).flatMap(x=>String(x || '').split(',')).map(sizeOf).filter(Boolean).sort((a, b)=>a[0] - b[0]);
 const vp = ab ? ab : vpArg ? sizeOf(vpArg) : tvs.length ? (phone ? tvs[0] : tvs[tvs.length - 1]) : phone ? [390, 844] : [1440, 900];
-const sheet = ab && cropWhy!==cf && Math.abs(Math.log(heroImg.w / heroImg.h * ab[1] / ab[0])) > 0.22;
-const abLine = ab ? `artboard: the whole ${ab[0]}x${ab[1]} artboard (shown ${abShow}px wide) against the whole hero${cropWhy===cf ? ` cut to the ${cf} box` : ''}, letterboxed, never stretched or cut.${sheet ? ' sheet: the hero is not the artboard\'s shape; for one slide or post of it pass --hero-crop x,y,w,h --ref-size <imageW>x<imageH>.' : ''}` : null;
+const shaped = ab && cropWhy!==cf && Math.abs(Math.log(heroImg.w / heroImg.h * ab[1] / ab[0])) > 0.22, sheet = shaped && (sheetArg || tokens?.heroRef?.sheet===true || panels(heroImg)), single = shaped && !sheet;
+const abLine = ab ? `artboard: the whole ${ab[0]}x${ab[1]} artboard (shown ${abShow}px wide) against the whole hero${cropWhy===cf ? ` cut to the ${cf} box` : ''}${single ? ', one hero of another shape: compared on the content box it fills (contain, no bars)' : ', letterboxed'}, never stretched or cut.${sheet ? ' sheet: the hero is not the artboard\'s shape; for one slide or post of it pass --hero-crop x,y,w,h --ref-size <imageW>x<imageH>.' : ''}` : null;
 if(diff){
 const [vw, vh] = vp, P = part ? `Part ${part}: ` : '';
 let dpr = Math.max(1, Math.min(3, Math.round(heroImg.w / vw))), shotSrc, covers = [], hasTime = null, box = null;
@@ -674,10 +713,10 @@ else { H = Math.min(Math.round(vh * f), hImg.h); hImg = crop(hImg, 0, 0, W, H); 
 const rects = covers.map(c=>({ kind: c.kind, x: c.x * f, y: c.y * f, w: c.w * f, h: c.h * f })), mask = new Uint8Array(W * H);
 for(const b of rects) for(let y = Math.max(0, Math.round(b.y)); y < Math.min(H, Math.round(b.y + b.h)); y++) mask.fill(1, y * W + Math.max(0, Math.round(b.x)), y * W + Math.min(W, Math.round(b.x + b.w)));
 if(padMask) for(let i = 0; i < mask.length; i++) mask[i] |= padMask[i];
-const cssPerHeroPx = Math.round(cw / heroImg.w * 1000) / 1000, regions = markSkips(regionMatch(hImg, dImg, DIFF_TOL, mask, !!part), rects), match = scoredMatch(regions.map(({ skip, ...r })=>r)), { panel } = pixelDiff(hImg, dImg);
-const skipped = regions.filter(r=>r.skip), pixel = scoredMatch(regions), done = P + doneLine(pixel, regions, !!part), k = Math.min(1, 2400 / H, 800 / W), small = im=>(k < 1 ? resize(im, Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k))) : im);
+const cssPerHeroPx = Math.round(cw / heroImg.w * 1000) / 1000, regions = markSkips(regionMatch(hImg, dImg, DIFF_TOL, mask, !!part), rects); if(!part) regions.shifted = shiftedStructure(hImg, dImg, regions, mask); const match = scoredMatch(regions.map(({ skip, ...r })=>r)), { panel } = pixelDiff(hImg, dImg);
+const skipped = regions.filter(r=>r.skip), pixel = scoredMatch(regions), done = P + (part ? doneLine(pixel, regions, true) : nearLine(regions)), k = Math.min(1, 2400 / H, 800 / W), small = im=>(k < 1 ? resize(im, Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k))) : im);
 const jf = join(out, 'diff.json'), shot = createHash('sha1').update(shotSrc).digest('hex').slice(0, 16); let prev = null; try { prev = JSON.parse(readFileSync(jf, 'utf8')); if((prev.ref ?? prev.hero)!==hero || prev.sel!==(part ? selArg : undefined) || prev.pixel == null) prev = null; } catch {}
-const warns = !part && vw <= 500 && hasTime===false && statusBarRow(hImg, f) ? [`WARN no-status-bar: the hero has a status bar row and the draft's top 48px shows no time; keep it (time, signal, battery)`] : [];
+const warns = !part && vw <= 500 && hasTime===false && statusBarRow(hImg, f) ? [NO_BAR] : [];
 if(prev && (prev.last?.shot ?? prev.shot)===shot) warns.push(`WARN same-render: the draft rendered as in the last run; is the edit saved in ${target} (not a copy or a cached file) and inside the compared box?`);
 const b64 = im=>Buffer.from(im.d.buffer, im.d.byteOffset, im.d.byteLength).toString('base64'), panels = [hImg, dImg, panel].map(small).map(im=>({ w: im.w, h: im.h, b64: b64(im) }));
 const foot = `pixel match ${match}%, ${W}x${H} px, the ${part ? 'ref' : 'hero'} x${hs}, ${cropWhy}`;
@@ -688,8 +727,8 @@ const rows = worst.map(r=>({ label: `${r.name}: ${r.match}% pixels, structure ${
 if(rows.length) writeFileSync(rfile, Buffer.from(await blank.evaluate(REGIONSHEET, { rows }), 'base64'));
 await browser.close();
 const cd = color ? colorDelta(hImg, dImg) : null;
-const now = { pixel, structure: meanStructure(regions), structureMin: minStructure(regions), done: done.startsWith(P + 'Done'), shot }, runs = (prev?.runs || 0) + 1;
-const rec = { v: 1, tool: 'gb-fidelity', mode: part ? 'part' : 'diff', ...(part ? { part, sel: selArg, ref: hero, box, noRefBand: Math.round(band / f) } : { hero }), ...now, run: runs, size: [W, H], viewport: `${vw}x${vh}`, dpr, heroScale: hs, cssPerHeroPx, tolerance: DIFF_TOL, weights: DIFF, pixelMatch: match, regions, notScored: skipped.map(r=>({ name: r.name, kind: r.skip })), limits: { ...DONE, maxNotScored: MAX_SKIP }, trimmed: trim, presentation: shown, cursors, warns: warns.map(w=>w.split(':')[0].slice(5)), crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([q, v])=>[q, Math.round(v)])) : null, ...(cd ? { colorDelta: cd } : {}), ...(ab ? { artboard: { size: `${vw}x${vh}`, displayWidth: abShow, sheet: !!sheet, letterboxed: !!padMask } } : {}), ms: Date.now() - t0 };
+const now = { pixel, structure: meanStructure(regions), structureMin: minStructure(regions), done: part ? done.startsWith(P + 'Done') : !done.startsWith('FAIL'), ...(part ? {} : { nearCopy: done.startsWith('FAIL') }), shot }, runs = (prev?.runs || 0) + 1;
+const rec = { v: 1, tool: 'gb-fidelity', mode: part ? 'part' : 'diff', ...(part ? { part, sel: selArg, ref: hero, box, noRefBand: Math.round(band / f) } : { hero }), ...now, run: runs, size: [W, H], viewport: `${vw}x${vh}`, dpr, heroScale: hs, cssPerHeroPx, tolerance: DIFF_TOL, weights: DIFF, pixelMatch: match, regions, notScored: skipped.map(r=>({ name: r.name, kind: r.skip })), limits: { ...DONE, maxNotScored: MAX_SKIP, near: NEAR }, trimmed: trim, presentation: shown, cursors, warns: warns.map(w=>w.split(':')[0].slice(5)), crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([q, v])=>[q, Math.round(v)])) : null, ...(cd ? { colorDelta: cd } : {}), ...(ab ? { artboard: { size: `${vw}x${vh}`, displayWidth: abShow, sheet: !!sheet, letterboxed: !!padMask } } : {}), ms: Date.now() - t0 };
 const best = part && prev && (prev.done!==now.done ? prev.done : prev.structure > now.structure) ? prev : rec;
 writeFileSync(jf, JSON.stringify({ ...best, runs, last: { run: runs, ...now } }, null, 1));
 console.log(trimLine);
@@ -704,30 +743,32 @@ console.log(`The draft's ${part ? `${selArg} box (${box.w}x${box.h} CSS px)` : a
 if(cd) for(const l of colorLines(cd)) console.log(l);
 for(const w of warns) console.log(w);
 console.log(done);
-if(!part && !now.done && !done.includes('Not scorable')) console.log(runs >= 2 ? `Run ${runs}: stop the copy here and go to step 2 (at most 2 step 1 runs); name what is short in the reply.` : 'Run 1 of 2: fix the worst regions first (regions.jpg), then run once more.');
 if(part) console.log(`${P}best run ${best.run} kept: pixel ${best.pixel}, structure ${best.structure} (the mean of the scored regions, lowest ${best.structureMin}), done ${best.done}; send these from ${jf} as fidelity.parts${best!==rec ? `. This run ${runs} scored ${pixel}%: go back to run ${best.run}'s code` : ''}`);
 return;
 }
 let heroCut = false; const heroFull = heroImg, ch = Math.round(heroImg.w * vp[1] / vp[0]);
-if(ab){ const k = Math.min(heroImg.w / vp[0], heroImg.h / vp[1]); heroImg = letterbox(heroImg, Math.max(1, Math.round(vp[0] * k)), Math.max(1, Math.round(vp[1] * k))).img; cropWhy += ', letterboxed into the artboard'; }
+if(ab && !single){ const k = Math.min(heroImg.w / vp[0], heroImg.h / vp[1]); heroImg = letterbox(heroImg, Math.max(1, Math.round(vp[0] * k)), Math.max(1, Math.round(vp[1] * k))).img; cropWhy += ', letterboxed into the artboard'; }
 else if(heroImg.h > ch + 1){ heroImg = crop(heroImg, 0, 0, heroImg.w, ch); heroCrop = { x: heroCrop?.x ?? 0, y: heroCrop?.y ?? 0, w: heroImg.w, h: ch }; heroCut = true; cropWhy = (heroCrop && cropWhy!=='whole image' ? cropWhy + ', ' : '') + 'cut to its first screen'; }
-let draftImg, dom = null, page = null, draftSrc, arts = [];
+let draftImg, dom = null, page = null, draftSrc, arts = [], hasTime = null;
 if(draftImage){ draftSrc = await imageData(draftImage); const full = await decode(draftSrc, 4000), h = Math.min(full.h, Math.round(full.w * vp[1] / vp[0])); draftImg = crop(full, 0, 0, full.w, h); }
 else {
 page = await browser.newPage({ viewport: { width: vp[0], height: vp[1] } }); const [fp, q] = target.split('?'), u = new URL(/^https?:|^file:/.test(target) ? target : pathToFileURL(resolve(fp)).href + (q ? '?' + q : '')); u.searchParams.set('shot', '1');
 try { await page.goto(u.href, { waitUntil: 'load', timeout: 30000 }); await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(()=>{}); } catch(e){ await browser.close(); console.log(`FAIL draft-unreadable: ${String(e.message || e).split('\n')[0]}`); process.exit(0); }
 await page.evaluate(()=>document.fonts?.ready).catch(()=>{}); await page.waitForTimeout(500);
-const png = await page.screenshot({ type: 'png' }); draftSrc = 'data:image/png;base64,' + png.toString('base64'); draftImg = await decode(draftSrc, 4000); dom = await page.evaluate(DOM);
+const png = await page.screenshot({ type: 'png' }); draftSrc = 'data:image/png;base64,' + png.toString('base64'); draftImg = await decode(draftSrc, 4000); dom = await page.evaluate(DOM, { ab: !!ab }); hasTime = await page.evaluate(TIME);
 arts = await page.evaluate(ARTS, { min: COPY.min }).catch(()=>[]);
 for(const a of arts){ const shot = await page.locator(`[data-gb-art="${a.i}"]`).screenshot({ type: 'png', timeout: 5000 }).catch(()=>null); if(shot) a.img = await decode('data:image/png;base64,' + shot.toString('base64'), 4000); }
 }
+if(single){ const k = Math.min(draftImg.w / heroImg.w, draftImg.h / heroImg.h), w = Math.round(heroImg.w * k), h = Math.round(heroImg.h * k); draftImg = crop(draftImg, (draftImg.w - w) >> 1, (draftImg.h - h) >> 1, w, h); cropWhy += ', the draft cut to the box the hero fills (contain)'; }
 const shape = [vp[0], Math.round(vp[0] * heroImg.h / heroImg.w)], dh = Math.round(draftImg.w * shape[1] / shape[0]); if(draftImg.h > dh + 1) draftImg = crop(draftImg, 0, 0, draftImg.w, dh);
-const ts = heroTypeArg ?? tokens?.craft?.spec?.typeScale ?? tokens?.typeScale, heroType = typeRatio(ts), draftType = dom?.typeRatio ?? null, pixel = ab ? (L=>scoredMatch(markSkips(regionMatch(L.img, draftImg, DIFF_TOL, L.padded ? L.pad : null), [])))(letterbox(heroFull, draftImg.w, draftImg.h)) : scoredMatch(regionMatch(resize(heroImg, draftImg.w, draftImg.h), draftImg));
-const floorRaised = !!ab && floorRaise(dom, abShow, ab[0]), lead = ab ? dom?.display : null, hf = lead && !/[\u0600-\u06FF]/.test(lead.text) ? heroFace(tokens?.typeClass) : null, dc = hf && faceClass(lead.family);
-const wordmark = !!lead && numeralHero(tokens, heroType) && /\p{L}{2}/u.test(lead.text) && !/\d/.test(lead.text), typeClass = dc ? { hero: hf.cls, draft: dc, weight: lead.weight, ...(hf.heavy ? { heavy: true } : {}), ok: dc===hf.cls && (!hf.heavy || lead.weight >= 700) } : null;
-const fd = features(draftImg, shape, { flat: !!ab }), fh = features(heroImg, shape, { flat: !!ab }), { scores, far, raw } = compare(fd, fh, { draftType, heroType, pixel, floorRaised, wordmark, typeClass });
-const detail = { draft: { imageShare: r2(fd.photo), domImageShare: dom ? r2(dom.imageShare) : null, typeRatio: r2(draftType), bodyPx: dom?.bodyPx ?? null, largestPx: dom?.largestPx ?? null, ink: r2(fd.ink * 1000), textPer100k: dom?.textPer100k ?? null, ground: fd.palette[0] ? hexOf(fd.palette[0].lab) : null },
-hero: { imageShare: r2(fh.photo), typeRatio: r2(heroType), typeFrom: heroType ? (heroTypeArg ? '--hero-type' : tokens?.craft?.spec?.typeScale ? 'tokens craft.spec.typeScale' : 'tokens typeScale') : null, ink: r2(fh.ink * 1000), ground: fh.palette[0] ? hexOf(fh.palette[0].lab) : null, size: [heroImg.w, heroImg.h], crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([k, v])=>[k, Math.round(v * heroNat)])) : null, cut: heroCut, cropWhy, trimmed: trim, presentation: shown } };
+const rawTs = ab ? tokens?.heroRef?.typeScale ?? tokens?.craft?.spec?.typeScaleRaw ?? /typeScale ([\d/.]+) becomes/.exec([tokens?.adjusted].flat().join(' '))?.[1] : null, ts = heroTypeArg ?? rawTs ?? tokens?.craft?.spec?.typeScale ?? tokens?.typeScale, heroFig = !!ab && (!!tokens?.typeClass?.figure || (!!dom?.figure && numeralHero(tokens, typeRatio(ts)))), heroType = typeRatio(ts, heroFig), draftType = dom?.typeRatio ?? null;
+const against = im=>(L=>nearRegions(L.img, draftImg, L.padded ? L.pad : null))(letterbox(im, draftImg.w, draftImg.h)), hRegs = ab ? against(heroFull) : nearRegions(resize(heroImg, draftImg.w, draftImg.h), draftImg), pixel = scoredMatch(hRegs);
+const floorRaised = !!ab && floorRaise(dom, abShow, ab[0]), lead = ab ? dom?.display : null, typeClass = ab ? typeClassOf(tokens?.typeClass, dom) : null;
+const wordmark = !!lead && (!!ab || numeralHero(tokens, heroType)) && /\p{L}{2}/u.test(lead.text) && !/\d/.test(lead.text), { allowed, banned } = lookColours(tokens);
+const fd = features(draftImg, shape, { flat: !!ab }), fh = features(heroImg, shape, { flat: !!ab }); if(ab && dom) fd.photo = Math.min(fd.photo, dom.imageShare);
+const { scores, far, raw } = compare(fd, fh, { draftType, heroType, pixel, floorRaised, wordmark, typeClass, artboard: !!ab, allowed, banned });
+const detail = { draft: { ...(dom?.figure ? { figure: dom.figure } : {}), imageShare: r2(fd.photo), domImageShare: dom ? r2(dom.imageShare) : null, typeRatio: r2(draftType), bodyPx: dom?.bodyPx ?? null, largestPx: dom?.largestPx ?? null, ink: r2(fd.ink * 1000), textPer100k: dom?.textPer100k ?? null, ground: fd.palette[0] ? hexOf(fd.palette[0].lab) : null },
+hero: { imageShare: r2(fh.photo), typeRatio: r2(heroType), typeFrom: heroType ? (heroTypeArg ? '--hero-type' : rawTs ? 'the hero\'s own scale (before the floor raise)' : tokens?.craft?.spec?.typeScale ? 'tokens craft.spec.typeScale' : 'tokens typeScale') : null, ink: r2(fh.ink * 1000), ground: fh.palette[0] ? hexOf(fh.palette[0].lab) : null, size: [heroImg.w, heroImg.h], crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([k, v])=>[k, Math.round(v * heroNat)])) : null, cut: heroCut, cropWhy, trimmed: trim, presentation: shown } };
 const pairs = [];
 for(const r of refs){
 const row = { part: r.part, url: r.url, selector: r.selector || null };
@@ -745,17 +786,20 @@ const di = await decode(row.draftSrc, 4000), shape = [di.w, di.h]; const c = com
 } catch(e){ row.error = String(e.message || e).split('\n')[0]; }
 pairs.push(row);
 }
-const advisory = ab ? far.filter(a=>a==='layout' || a==='density' || (a==='type' && /^(logo|brand)/.test(kindArg ?? tokens?.staticKind) && typeClass?.ok!==false)) : wild && far.includes('layout') ? ['layout'] : [], counted = far.filter(a=>!advisory.includes(a) && (!ab || a==='palette' || a==='type'));
-const fails = ab && counted.length ? [`FAIL hero-far: ${counted.join(' and ')} far from the hero (an artboard's gates); copy its colours and type again`] : counted.length >= 2 ? [`FAIL hero-far: ${counted.length} of 5 axes far from the hero (${counted.join(', ')}); copy the hero's structure again (grid, type sizes, pictures, density)`] : [];
+const cv = ab ? colorDelta(heroImg, draftImg).verdict : null, palAdv = ab && (fh.photo > 0.5 || cv==='colour close') ? (fh.photo > 0.5 ? 'the hero is a photograph' : 'the colour verdict is colour close') : null;
+const advisory = far.filter(a=>a==='layout' || (ab && (a==='density' || (a==='palette' && !!palAdv) || (a==='type' && /^(logo|brand)/.test(kindArg ?? tokens?.staticKind) && typeClass?.ok!==false)))), counted = far.filter(a=>!advisory.includes(a) && (!ab || a==='palette' || a==='type'));
+const fails = ab && counted.length ? [`FAIL hero-far: ${counted.join(' and ')} far from the hero (an artboard's gates); take its colours, type class and weight again`] : counted.length >= 2 ? [`FAIL hero-far: ${counted.length} of 4 look axes far from the hero (${counted.join(', ')}); take the hero's look again (palette, type, pictures, density)`] : [];
+const nears = [{ ref: 'the hero', ...nearCopy(hRegs) }, ...pairs.filter(x=>x.img).map(x=>({ ref: `the ref "${x.part}"`, ...nearCopy(against(x.img)) }))];
+for(const n of nears.filter(q=>q.near)) fails.push(`FAIL near-copy: the draft is a near copy of ${n.ref} (pixel ${n.pixel}%, structure ${n.structure ?? '-'}; a copy from structure ${NEAR.structure}, or pixel ${NEAR.pixel}% with structure ${NEAR.withStructure}); keep the hero's look, compose the layout from the hero and the keeps`);
 const copied = copiedArt(arts, [{ ref: 'hero', img: heroFull, c: ab ? Math.min(heroFull.w / vp[0], heroFull.h / vp[1]) : heroFull.w / vp[0], nat: heroNat }, ...pairs.filter(x=>x.img).map(x=>({ ref: x.part, img: x.img, c: x.img.w / vp[0], nat: x.nat }))]);
 for(const c of copied) fails.push(`FAIL copied-art: ${c.sel} matches ${c.ref==='hero' ? 'the hero' : `the ref "${c.ref}"`} at ${c.at[0]},${c.at[1]}; draw or pick the product's own`);
-const lines = axisLines(scores, far, raw, { ...detail, wild, advisory, artboard: !!ab }), cd = color ? colorDelta(heroImg, draftImg) : null;
+const lines = axisLines(scores, far, raw, { ...detail, wild, advisory, artboard: !!ab }), cd = color ? colorDelta(heroImg, draftImg) : null, warns = !ab && vp[0] <= 500 && hasTime===false && statusBarRow(heroImg, heroImg.w / vp[0]) ? [NO_BAR] : [];
 const H0 = Math.min(900, vp[1]), sheetRows = [{ a: { src: draftSrc, crop: draftImage ? { x: 0, y: 0, w: draftImg.w, h: draftImg.h } : null }, b: { src: heroSrc, crop: heroCrop && { x: heroCrop.x * heroNat, y: heroCrop.y * heroNat, w: heroCrop.w * heroNat, h: heroCrop.h * heroNat } }, h: H0, labelA: `draft ${vp[0]}x${vp[1]}, ${ab ? 'whole artboard' : 'first screen'}`, labelB: ab ? 'hero, whole' : 'hero' }];
 for(const p of pairs.filter(x=>x.refSrc)) sheetRows.push({ a: { src: p.draftSrc }, b: { src: p.refSrc, crop: p.refCrop }, h: 520, labelA: `draft: ${p.part}`, labelB: `ref: ${p.part}${p.scores ? `  layout ${p.scores.layout}, palette ${p.scores.palette}` : ''}`, missing: p.error });
 mkdirSync(out, { recursive: true });
 const shot = join(out, 'fidelity.jpg'); writeFileSync(shot, Buffer.from(await blank.evaluate(SHEET, { rows: sheetRows, foot: [...lines, ...fails] }), 'base64'));
 await browser.close();
-const summary = { v: 1, tool: 'gb-fidelity', hero, viewport: `${vp[0]}x${vp[1]}`, scores, far, fails: [...new Set(fails.map(f=>f.split(':')[0].slice(5)))], limits: FAR, raw, detail, refs: pairs.map(({ draftSrc, refSrc, img, nat, ...p })=>p), copiedArt: copied.map(({ sel, ref, at })=>({ sel, ref, at })), cursors, ...(cd ? { colorDelta: cd } : {}), ...(wild ? { wild: true, advisory } : ab ? { advisory } : {}), ...(ab ? { artboard: { size: `${vp[0]}x${vp[1]}`, displayWidth: abShow, sheet: !!sheet, floorRaised } } : {}), ms: Date.now() - t0 };
+const summary = { v: 1, tool: 'gb-fidelity', hero, viewport: `${vp[0]}x${vp[1]}`, scores, far, fails: [...new Set(fails.map(f=>f.split(':')[0].slice(5)))], limits: { ...FAR, near: NEAR }, raw, detail, nearCopy: nears.map(({ ref, pixel, structure, near })=>({ ref, pixel, structure, near })), refs: pairs.map(({ draftSrc, refSrc, img, nat, ...p })=>p), copiedArt: copied.map(({ sel, ref, at })=>({ sel, ref, at })), cursors, warns: warns.map(w=>w.split(':')[0].slice(5)), ...(cd ? { colorDelta: cd } : {}), ...(wild ? { wild: true } : {}), advisory, ...(ab ? { artboard: { size: `${vp[0]}x${vp[1]}`, displayWidth: abShow, sheet: !!sheet, floorRaised } } : {}), ms: Date.now() - t0 };
 writeFileSync(join(out, 'fidelity.json'), JSON.stringify(summary, null, 1));
 if(asJson) console.log(JSON.stringify(summary, null, 1));
 else {
@@ -766,10 +810,18 @@ console.log(ab ? `Draft artboard at ${vp[0]}x${vp[1]} against the whole hero (${
 for(const l of lines) console.log(l);
 if(cd) for(const l of colorLines(cd)) console.log(l);
 for(const p of pairs) console.log(p.error ? `pair ${p.part}: ${p.error}` : `pair ${p.part}: layout ${p.scores.layout}, palette ${p.scores.palette}, imagery ${p.scores.imagery} (${p.found})`);
-for(const a of advisory) console.log(`WARN ${a}-far: ${a} ${scores[a]}; ${wild ? 'a wild card (--wild)' : 'an artboard is no single screen'}: advice, not a FAIL; say why in the reply`);
-for(const f of fails) console.log(f);
+if(lead?.outlined && !lead.face) console.log(`type class: the outlined wordmark "${lead.text}" leads, face unread; add data-face="serif" (or sans, mono, script) to the svg`);
+for(const n of nears) console.log(`near copy: ${n.ref} pixel ${n.pixel}%, structure ${n.structure ?? '-'}${n.near ? ' (a copy)' : ' (not a copy)'}`);
+for(const a of advisory) console.log(`WARN ${a}-far: ${a} ${scores[a]}; ${a==='layout' && wild ? 'a wild card (--wild)' : a==='layout' ? 'hero-led: the layout is composed from the hero and the keeps' : a==='palette' && palAdv ? palAdv : 'an artboard is no single screen'}: advice, not a FAIL${a==='layout' && !wild ? '' : '; say why in the reply'}`);
+for(const w of [...warns, ...fails]) console.log(w);
 console.log(`Look at ${shot} (local only, never upload it). Pass ${join(out, 'fidelity.json')} as fidelity.`);
 }
+}
+const HEX = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi, labHex = x=>{ let h = x.slice(1); if(h.length===3) h = [...h].map(c=>c + c).join(''); return oklab(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)); };
+export function lookColours(t){
+const hexes = v=>(JSON.stringify(v ?? '').match(HEX) || []), ban = [...(t?.conflicts || []).filter(c=>c?.axis==='color' && /must-keep rules out/.test(c.spec || '')).flatMap(c=>hexes(String(c.spec).split(/;\s*the must-keep rules out/)[0]))];
+const banned = ban.map(labHex), allowed = [...hexes(t?.palette), ...hexes(t?.colors), ...hexes(t?.accents)].map(labHex).filter(a=>!banned.some(b=>dist(a, b) < BAN.near));
+return { allowed: t ? allowed : null, banned };
 }
 function hexOf(lab){
 const [L, a, b] = lab, l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;

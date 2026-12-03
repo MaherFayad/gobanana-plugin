@@ -1,11 +1,12 @@
-// gb-tools v19: the fetch tag.
+// gb-tools v21: the fetch tag.
 // gb-shoot: every render-loop shot in one browser in one language; states with --states; upload-<lang>-full.jpg for the board.
-//   node gb-shoot.mjs <file.html|url> [more pages: each to <out>/<name>] [--out dir] [--tokens t.json] [--languages en] [--viewport 390x844] [--states a,b] [--no-worst] [--landing]
+//   node gb-shoot.mjs <file.html|url> [more pages] [--out dir: each page in <out>/<name>/] [--tokens t.json] [--languages en] [--viewport 390x844] [--states a,b] [--no-worst] [--landing] [--help]
 import { guard } from './gb-guard.mjs';
 import { createRequire } from 'node:module'; import { execSync, spawnSync } from 'node:child_process'; import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2);
+if(args.includes('--help') || args.includes('-h')){ const L = readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1); console.log(L.slice(0, L.findIndex(l=>!l.startsWith('//'))).map(l=>l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
 const opt = n=>{ const i = args.indexOf('--' + n); return i < 0 ? null : args.splice(i, 2)[1]; };
 const flag = n=>{ const i = args.indexOf('--' + n); if(i < 0) return false; args.splice(i, 1); return true; };
 const urlFor = { ar: opt('ar'), en: opt('en') }, tp = opt('tokens'), tokens = tp ? JSON.parse(readFileSync(tp, 'utf8')) : null;
@@ -14,12 +15,12 @@ const langArg = list(opt('languages')), tokenLangs = Array.isArray(tokens?.langu
 const langGiven = langArg.length > 0 || !!tokens?.primaryLanguage || tokenLangs.length > 0;
 let languages = [...new Set(langArg.length ? langArg : [String(tokens?.primaryLanguage || tokenLangs[0] || 'en').toLowerCase()])];
 const noWorst = flag('no-worst'), landing = flag('landing') || tokens?.landing===true;
-const out = resolve(opt('out') || join(process.env.TMPDIR || '/tmp', 'gb', 'shots')), asked = opt('lang');
+const outGiven = opt('out'), out0 = resolve(outGiven || join(process.env.TMPDIR || '/tmp', 'gb', 'shots')), asked = opt('lang'), nameOf = t=>basename(String(t).split('?')[0]).replace(/\.html?$/i, '');
 const vpArg = []; for(let v; (v = opt('viewport'))!==null;) vpArg.push(v);
-const statesArg = opt('states'), target = args[0];
+const statesArg = opt('states'), target = args[0], out = outGiven && args.length===1 && !process.env.GB_SHOOT_INTO ? join(out0, nameOf(target)) : out0;
 if(args.length > 1){
 const rest = process.argv.slice(2).filter((a, i, all)=>!args.includes(a) && a!=='--out' && all[i - 1]!=='--out'); let bad = 0;
-for(const t of args) bad |= spawnSync(process.execPath, [fileURLToPath(import.meta.url), t, ...rest, '--out', join(out, basename(t.split('?')[0]).replace(/\.html?$/i, ''))], { stdio: 'inherit' }).status ?? 1;
+for(const t of args) bad |= spawnSync(process.execPath, [fileURLToPath(import.meta.url), t, ...rest, '--out', join(out0, nameOf(t))], { stdio: 'inherit', env: { ...process.env, GB_SHOOT_INTO: '1' } }).status ?? 1;
 process.exit(bad ? 1 : 0);
 }
 if(!target && !languages.every(l=>urlFor[l])){ console.error('usage: node gb-shoot.mjs <file.html|url> [more pages]; every flag: the comment at the top of this file'); process.exit(2); }
