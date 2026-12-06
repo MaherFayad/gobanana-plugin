@@ -30,11 +30,11 @@ The hero's look (its type class, density, radius and depth in the tokens) picks 
 | Dense, list-first or data-heavy | Nova or Mira (compact) |
 | Rounded type class, airy density, soft depth | Maia (soft and rounded) |
 | Grid or poster composition, sharp edges, condensed or mono type | Lyra (boxy and sharp) |
-| Anything else | Luma, Rhea or Sera: look at each on shadcn/create and pick by eye. Their published descriptions are not in this plan yet. |
+| Anything else | Luma, Rhea or Sera: look at each on shadcn/create and pick by eye. |
 
 **Rules:**
 - **Drafts:** never run `shadcn apply` or `init` in an existing project. `apply` reinstalls the existing components, which can overwrite local edits. The direction lives in scoped token overrides only (section 6).
-- **Finished, new project:** `init` with the chosen base and style, then the install command from `export_kit` `system` (never hand-written tokens).
+- **Finished, new project:** `init` with the chosen base and style, then `npx shadcn@4.23.0 add https://gobanana.fun/r/<token>/system.json` (the `<token>` from `export_kit` `system`; never hand-written tokens).
 - **Finished, existing shadcn project after Gate 2:**
   1. Run `apply` only when the project's components have no local edits. Check with `git diff` against a fresh `shadcn add` of the same component.
   2. Otherwise change tokens by hand.

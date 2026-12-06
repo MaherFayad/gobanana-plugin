@@ -5,7 +5,7 @@ description: Pull a color palette from references on a GoBanana moodboard canvas
 
 # GoBanana palette
 
-Plugin 0.9.18. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.9.18, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
+Plugin 0.9.19. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.9.19, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
 
 A palette from the board's references, each colour pair checked against WCAG 2.2 contrast. Never download images for colours: the server reads thumbnails in memory.
 

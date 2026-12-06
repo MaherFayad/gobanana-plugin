@@ -2,7 +2,7 @@ Reference, load on demand: deciding where the draft goes, placing it on the boar
 
 # Draft output targets
 
-Step 2 of every draft: pick the target from the table below before writing anything, and say it in one line ("Drafting into `drafts/<slug>.html`; there is no app here."), and that nothing in the product changed ("Your <page> is untouched; say apply to put it in."). Every target also ends on the board (On the board, below). A draft goes beside the product. Changing the real screens is a different path, only when the user asks for it (apply-in-place).
+Step 2 of every draft: pick the target from the table below before writing anything, and say it in one line ("Drafting into `drafts/<slug>.html`; there is no app here."), and that nothing in the product changed ("Your <page> is untouched; say apply to put it in."). Every target also ends on the board (On the board, below). Changing the real screens is a different path, only when the user asks for it (apply-in-place).
 
 **The user's word wins.** When the user names where the draft goes (a file, a route in their app, a link to share), use it and never swap it without asking. When what they named cannot be done here, say so in one line and use the table.
 
@@ -43,7 +43,7 @@ Every draft when an Artifact tool is in your tools, on any host, Claude Code inc
 
 ## On the board
 
-Every measured draft goes on the board beside its direction (core section 7). Without gb-shoot: a JPEG of the default view at the primary viewport, quality about 82, 900 KB at most (`get_snapshot` shows up to 900 KB and 2000 px). `get_upload_link({ canvasId, fileName: "<the file's absolute path>" })`, then run the curl command it gives; its `imageUrl` goes in `add_to_canvas` (on a Frankenstein page, `stitchId` instead of `directionId`). No shell (the Claude app, Cowork chat): say so in one line and still give the board link. An upload or `add_to_canvas` refusal: relay its message once and go on.
+Every measured draft goes on the board beside its direction (core section 7). Without gb-shoot: a JPEG of the default view at the primary viewport, quality about 82, 900 KB at most. `get_upload_link({ canvasId, fileName: "<the file's absolute path>" })`, then `curl -fsS -T '<file>' -H "content-type: <contentType>" "<uploadUrl>"` with its fields; its `imageUrl` goes in `add_to_canvas` (on a Frankenstein page, `stitchId` instead of `directionId`). No shell (the Claude app, Cowork chat): say so in one line and still give the board link. An upload or `add_to_canvas` refusal: relay its message once and go on.
 
 ## Never
 
