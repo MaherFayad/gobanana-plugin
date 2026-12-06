@@ -1,8 +1,8 @@
-// gb-tools v21: the fetch tag.
+// gb-tools v26: the fetch tag.
 // gb-sheet: sketches (or one view) as one labelled contact sheet for a crit.
 //   node gb-sheet.mjs <a.html[?query]> [b.html ...] [--size 1440x900] [--scale 1] [--out <dir>] [--name sheet] [--jpeg]
-import { guard } from './gb-guard.mjs';
-import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { guard, outDefault, playwright, settle } from './gb-guard.mjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const USAGE = 'usage: node gb-sheet.mjs <a.html> [b.html ...] [--size 1440x900] [--scale 1] [--out dir] [--name sheet] [--jpeg]';
@@ -13,11 +13,9 @@ const given = { size: opt('size'), scale: opt('scale'), out: opt('out'), name: o
 if(!files.length || Object.values(given).some(v=>v===undefined || /^--/.test(v ?? '')) || files.some(f=>f.startsWith('--'))) usage();
 const [w, h] = String(given.size || '1440x900').split('x').map(Number), scale = Number(given.scale || 1);
 if(!(w > 0 && h > 0 && scale > 0)) usage();
-const gbDir = join(process.env.TMPDIR || '/tmp', 'gb'), noRender = join(gbDir, '.gb-norender');
-const nameOpt = given.name, out = resolve(given.out || join(gbDir, 'sheet')), name = nameOpt || 'sheet';
-const cannot = e=>{ try { mkdirSync(gbDir, { recursive: true }); writeFileSync(noRender, `${new Date().toISOString()} ${String(e?.message || e).split('\n')[0]}\n`); } catch {} console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}\nMarked ${noRender}.`); process.exit(3); };
-const req = createRequire(import.meta.url);
-let pw; try { try { pw = req('playwright'); } catch { pw = createRequire(join(execSync('npm root -g').toString().trim(), '_'))('playwright'); } } catch(e){ cannot(e); }
+const nameOpt = given.name, out = resolve(given.out || outDefault('sheet')), name = nameOpt || 'sheet';
+const cannot = e=>{ console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}`); process.exit(3); };
+let pw; try { pw = playwright(); } catch(e){ cannot(e); }
 mkdirSync(out, { recursive: true });
 const href = f=>{ const [p, q] = f.split('?'); const u = new URL(/^https?:|^file:/.test(p) ? f : pathToFileURL(resolve(p)).href + (q ? '?' + q : '')); u.searchParams.set('shot', '1'); return u; };
 const clean = s=>s.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'page';
@@ -28,7 +26,6 @@ labels = labels.map((l, i)=>(seen.get(l) > 1 ? `${parts[i].dir}-${l}` : l)); con
 labels = labels.map((l, i)=>(again.get(l) > 1 ? `${l}-${i + 1}` : l));
 if(files.length===1 && nameOpt) labels = [clean(nameOpt)];
 const browser = guard(await pw.chromium.launch().catch(cannot)), shots = [], failed = [];
-try { rmSync(noRender, { force: true }); } catch {}
 for(const [i, f] of files.entries()){
 const u = href(f), label = labels[i];
 if(u.protocol==='file:' && !existsSync(fileURLToPath(u))){ failed.push(f); console.error(`FAIL ${f}: no such file`); continue; }
@@ -37,7 +34,7 @@ const errs = []; page.on('pageerror', e=>errs.push(String(e.message).split('\n')
 let bad = null;
 try { const r = await page.goto(u.href, { waitUntil: 'networkidle' }); if(/^https?:$/.test(u.protocol) && (!r || !r.ok())) bad = `HTTP ${r ? r.status() : 'no response'}`; } catch(e){ bad = String(e.message).split('\n')[0]; }
 if(bad){ failed.push(f); console.error(`FAIL ${f}: ${bad}`); await page.close(); continue; }
-await page.evaluate(()=>document.fonts?.ready).catch(()=>{}); await page.waitForTimeout(400);
+await settle(page, 400);
 const file = join(out, label + '.png'); await page.screenshot({ path: file }); await page.close();
 shots.push({ label, file }); console.log(`${file}${errs.length ? '  page errors: ' + errs.join(' | ') : ''}`);
 }

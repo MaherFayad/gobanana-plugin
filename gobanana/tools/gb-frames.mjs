@@ -1,8 +1,8 @@
-// gb-tools v21: the fetch tag.
+// gb-tools v26: the fetch tag.
 // gb-frames: a video or GIF reference as one sheet of time-labelled frames, made here.
-//   node gb-frames.mjs <post or page url | video file> [--frames 12] [--max 20] [--out <dir>] [--name <file>]
-// Exit 0 sheet, 1 no video, 2 usage, 3 no ffmpeg or network blocked.
-import { spawnSync } from 'node:child_process'; import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+//   node gb-frames.mjs <post or page url | video file> [--frames 12] [--max 20] [--out <dir>, default the OS temp folder's gobanana-frames] [--name <file>]
+// Exit 0 sheet, 1 no video, 2 usage, 3 no ffmpeg or network blocked. Installs nothing; the video is downloaded into a run folder inside --out and deleted at the end.
+import { spawnSync } from 'node:child_process'; import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'; import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 
 export const LIMITS = { frames: 12, maxSeconds: 20, minGap: 0.08, sheetPx: 1600, sheetBytes: 900_000, videoBytes: 80_000_000 };
@@ -62,14 +62,13 @@ return [...new Set([...metas, ...tags, ...raw].filter(Boolean).map(abs).filter(u
 class Stop extends Error { constructor(code, msg){ super(msg); this.code = code; } }
 const run = (bin, args, o = {})=>spawnSync(bin, args, { encoding: 'utf8', maxBuffer: 64 << 20, ...o });
 const python = ()=>['python3', 'python'].find(p=>run(p, ['--version']).status===0) || null;
-const pipInstall = (py, pkg)=>{ console.error(`Installing the ${pkg} Python package (pip, user install)...`); const a = ['-m', 'pip', 'install', '--user', '-q', pkg]; return run(py, a, { timeout: 180_000 }).status===0 || run(py, [...a, '--break-system-packages'], { timeout: 180_000 }).status===0; };
 
 function findFfmpeg(){
 const ok = b=>!!b && run(b, ['-version'], { stdio: 'ignore' }).status===0;
 for(const b of [process.env.FFMPEG, 'ffmpeg']) if(ok(b)) return b;
 const py = python(); if(!py) return null;
 const get = ()=>run(py, ['-c', 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())']).stdout?.trim();
-let b = get(); if(!ok(b) && pipInstall(py, 'imageio-ffmpeg')) b = get();
+const b = get();
 return ok(b) ? b : null;
 }
 
@@ -113,8 +112,7 @@ return { label: `x.com post ${src.id}, ${v.media} (mp4${v.width ? ' ' + v.width 
 if(src.kind==='ytdlp'){
 const py = python(), ok = c=>run(c[0], [...c.slice(1), '--version']).status===0;
 let cmd = [['yt-dlp'], ...(py ? [[py, '-m', 'yt_dlp']] : [])].find(ok);
-if(!cmd && py && pipInstall(py, 'yt-dlp') && ok([py, '-m', 'yt_dlp'])) cmd = [py, '-m', 'yt_dlp'];
-if(!cmd) throw new Stop(1, `Cannot read this source: ${src.host} needs yt-dlp, which is not installed and pip could not install it.`);
+if(!cmd) throw new Stop(1, `Cannot read this source: ${src.host} needs yt-dlp, which is not installed. Ask the user to install yt-dlp if they want it read; nothing is installed for them.`);
 const r = run(cmd[0], [...cmd.slice(1), '-q', '--no-warnings', '--no-playlist', '--no-simulate', '--print', 'title', '-f', 'worst[ext=mp4][height>=360]/worst[ext=mp4]/worst', '--max-filesize', '80M', '--ffmpeg-location', ff, '-o', file, src.url], { timeout: 300_000 });
 if(r.status!==0 || !existsSync(file)){ const why = (r.stderr || '').trim().split('\n').pop() || 'no video'; if(/allowlist|tunnel connection failed: 40[37]/i.test(r.stderr || '')) throw new Stop(3, `Network blocked here for ${src.host}: allow it in this environment's network settings, then run again. Until then judge the still frame only.`); throw new Stop(1, `Cannot read this source: yt-dlp said ${why.slice(0, 200)}`); }
 return { label: `${src.host} video (yt-dlp)`, media: 'video', text: (r.stdout || '').trim().split('\n')[0] };
@@ -150,11 +148,11 @@ const given = { frames: opt('frames'), max: opt('max'), out: opt('out'), name: o
 if(args.length!==1 || args[0].startsWith('--') || Object.values(given).some(v=>v===undefined || /^--/.test(v ?? ''))) usage();
 const count = Math.min(24, Math.max(1, Math.round(Number(given.frames || LIMITS.frames)))), maxS = Number(given.max || LIMITS.maxSeconds), src = sourceOf(args[0]);
 if(!src || !(count > 0) || !(maxS > 0)) usage();
-const gbDir = join(process.env.TMPDIR || '/tmp', 'gb'), out = resolve(given.out || join(gbDir, 'frames'));
+const out = resolve(given.out || join(tmpdir(), 'gobanana-frames')); // v23: the OS temp folder unless --out names the board's folder; never the repo it runs in
 const ff = findFfmpeg();
-if(!ff){ console.error('This machine cannot make frames: no ffmpeg on PATH, and pip could not install imageio-ffmpeg (allow pypi.org and files.pythonhosted.org, or install ffmpeg). Until then judge the still frame only.'); process.exit(3); }
-mkdirSync(out, { recursive: true }); mkdirSync(gbDir, { recursive: true });
-const work = mkdtempSync(join(gbDir, 'frames-tmp-'));
+if(!ff){ console.error('This machine cannot make frames: no ffmpeg on PATH (or FFMPEG). Ask the user to install ffmpeg if they want frames; nothing is installed for them. Until then judge the still frame only.'); process.exit(3); }
+mkdirSync(out, { recursive: true });
+const work = mkdtempSync(join(out, '.gb-frames-run-')); // made by this run, removed at its end with the downloaded video
 try {
 const got = await fetchVideo(src, join(work, 'v.mp4'), ff, maxS), video = got.path || join(work, 'v.mp4');
 const info = probeInfo(run(ff, ['-hide_banner', '-i', video]).stderr || ''), duration = info.duration || got.duration;

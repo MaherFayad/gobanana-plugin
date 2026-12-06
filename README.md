@@ -1,6 +1,6 @@
 # GoBanana plugin
 
-The GoBanana plugin for Claude Code and claude.ai (version 0.9.15), and a starter project to build a page in. This repo is written by a release script; changes made here are replaced on the next release.
+The GoBanana plugin for Claude Code and claude.ai (version 0.9.18), and a starter project to build a page in. This repo is written by a release script; changes made here are replaced on the next release.
 
 ## Install the plugin
 
@@ -27,7 +27,7 @@ Cursor, Codex, VS Code, Windsurf and other agents the skills CLI supports (Node.
 npx skills add MaherFayad/gobanana-plugin
 ```
 
-This adds the skills only, not the agents, hooks or connector. Connect the GoBanana server in your agent too: https://gobanana.fun/docs/setup/overview/
+This adds the skills only, not the agents or connector. Connect the GoBanana server in your agent too: https://gobanana.fun/docs/setup/overview/
 
 ## Start a project
 
@@ -39,11 +39,17 @@ npm install
 
 A Next.js app with Tailwind CSS v4 and shadcn/ui, with the GoBanana plugin turned on in `.claude/settings.json`. See `starter/README.md`.
 
+## What the plugin runs, sends and fetches
+
+- It connects to the GoBanana server (https://gobanana.fun/api/mcp?client=plugin, OAuth) and sends it your brief, the intake answers, your ratings and the boards you build; the server sends back references (links and metadata), directions, board data and export files.
+- Screenshots of your own drafts are uploaded to your board only when a skill places them (never a reference image).
+- The check scripts in `gobanana/tools/` run with your own Node.js when a skill runs them. They load Playwright from your project and ffmpeg from your PATH, install nothing, write to `design/gobanana/.checks/` or the folder you name, and delete only the temporary folder they made in the same run. gb-fidelity reads the hero image from its link into memory; gb-frames downloads a video reference into its run folder and deletes it after.
+- The skills and agents follow the playbooks bundled in `gobanana/playbooks/`, read from disk and updated with each plugin release: nothing is fetched at run time to follow. No hooks, no settings changes; CLAUDE.md, AGENTS.md and editor rules are written only when you ask, after you see the exact block.
+
 ## What is here
 
 - `.claude-plugin/marketplace.json`: the marketplace, with one plugin.
-- `gobanana/`: the plugin.
-- `directory/`: the same plugin without hooks or scripts, as Anthropic's plugin directory takes it.
+- `gobanana/`: the plugin (its skills, agents, bundled playbooks and check scripts).
 - `starter/`: the starter project.
 
 Docs: https://gobanana.fun/docs

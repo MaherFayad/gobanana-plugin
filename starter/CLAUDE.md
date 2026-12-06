@@ -11,7 +11,7 @@ It exists to build pages from a GoBanana direction.
   `BUILD-PROMPT.md` (the build steps), `DESIGN.md` (the look). If there are several folders, ask which
   direction to build, or use the one the user names.
 - The theme lives in `app/globals.css` as shadcn CSS variables (`--background`, `--primary`, `--radius`
-  and the rest) for light and `.dark`. `npx shadcn@latest add <install link>` writes it. Use these
+  and the rest) for light and `.dark`. `npx shadcn@4.23.0 add <install link>` writes it. Use these
   variables and the Tailwind classes built on them (`bg-background`, `text-primary`); never hardcode
   colors, radii or fonts.
 - The kept draft is a direction, not the product: build the real page cleaner, with real content,

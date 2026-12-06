@@ -1,11 +1,12 @@
-// gb-tools v21: the fetch tag.
+// gb-tools v26: the fetch tag.
 // gb-measure: a draft's accessibility floor and content honesty at the brief's viewports, FAIL and WARN.
 //   node gb-measure.mjs <file.html|url> [--lint] [--data worst] [--tokens t.json] [--languages en] [--out dir] [--viewport 390x844] [--states a,b] [--taste-allows id] [--landing] [--subject words|none] [--json]
 //   [--artboard 1920x1080 [--display-width 368] [--safe feed|story|none] [--ad]]: a static artboard; --set <dir>...: a brand set against its tokens
+//   [--viewports 1440x900,1024x768]: every size in one run, reported per size; [--at 2026-12-03T14:30:00]: the page clock (a cut-off state)
 // Flags and checks: measure-script.
 // Adapted from taste-skill scripts/inspect.mjs and scripts/lib/rules.mjs (MIT, github.com/Leonxlnx/taste-skill).
-import { guard } from './gb-guard.mjs';
-import { createRequire } from 'node:module'; import { execSync, spawnSync } from 'node:child_process'; import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { atTime, clockAt, guard, outDefault, playwright, settle as settleFonts } from './gb-guard.mjs';
+import { spawnSync } from 'node:child_process'; import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve, join } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; import { inflateSync } from 'node:zlib';
 
 const args = process.argv.slice(2);
@@ -18,10 +19,11 @@ const langGiven = langArg.length > 0 || !!tokens?.primaryLanguage || tokenLangs.
 let languages = [...new Set(langArg.length ? langArg : [String(tokens?.primaryLanguage || tokenLangs[0] || 'en').toLowerCase()])];
 const ta = []; for(let v; (v = opt('taste-allows'))!==null;) ta.push(v);
 const allow = [...list(ta.join(',')), ...(Array.isArray(tokens?.tasteAllows) ? tokens.tasteAllows.map(String) : [])];
-flag('work'); flag('phone'); const asJson = flag('json'), lint = flag('lint'), dv = opt('data');
+flag('work'); flag('phone'); const asJson = flag('json'), lint = flag('lint'), fix = flag('fix'), dv = opt('data');
 const landing = flag('landing') || tokens?.landing===true;
 const kebab = s=>String(s).trim().replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/[\s_]+/g, '-').toLowerCase();
-const vpArg = []; for(let v; (v = opt('viewport'))!==null;) vpArg.push(v);
+const vpArg = []; for(const n of ['viewport', 'viewports']) for(let v; (v = opt(n))!==null;) vpArg.push(v);
+const clockTime = atTime(opt('at'));
 const abArg = opt('artboard'), dwArg = opt('display-width'), abM = abArg == null ? null : /^(\d{3,4})x(\d{3,4})$/.exec(abArg);
 if((abArg != null && !abM) || (dwArg != null && !(+dwArg >= 100 && +dwArg <= 4000))){ console.error('--artboard takes WIDTHxHEIGHT (1920x1080), --display-width the px it is shown at (368)'); process.exit(2); }
 const sfArg = opt('safe'), ad = flag('ad'); if(sfArg != null && !/^(feed|story|none)$/.test(sfArg)){ console.error('--safe takes feed, story or none'); process.exit(2); }
@@ -36,9 +38,8 @@ const vpRaw = vpArg.length ? vpList(vpArg) : vpList(tokens?.viewports ?? (target
 const viewports = artboard ? [[artboard.w, artboard.h]] : vpRaw.map(s=>{ const m = /^(\d{3,4})x(\d{3,4})$/.exec(s); if(!m){ console.error(`--viewport takes WIDTHxHEIGHT, for example 390x844 (got "${s}")`); process.exit(2); } return [+m[1], +m[2]]; }).sort((a, b)=>a[0] - b[0]);
 if(!viewports.length) viewports.push([390, 844], [1440, 900]);
 const [mainW, mainH] = viewports[viewports.length - 1]; // the widest view: mechanic, focus, reduced motion and the server's numbers
-const req = createRequire(import.meta.url), gbDir = join(process.env.TMPDIR || '/tmp', 'gb'), noRender = join(gbDir, '.gb-norender');
-const cannot = e=>{ try { mkdirSync(gbDir, { recursive: true }); writeFileSync(noRender, `${new Date().toISOString()} ${String(e?.message || e).split('\n')[0]}\n`); } catch {} console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}\nMarked ${noRender}. Show the draft only with every visual item "not checked".`); process.exit(3); };
-let pw; try { try { pw = req('playwright'); } catch { pw = createRequire(join(execSync('npm root -g').toString().trim(), '_'))('playwright'); } } catch(e){ cannot(e); }
+const cannot = e=>{ console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}\nShow the draft only with every visual item "not checked".`); process.exit(3); };
+let pw; try { pw = playwright(); } catch(e){ cannot(e); }
 
 function MEASURE({ want = '', allow = [], landing = false, main = innerWidth>=1440, subject = '', noSlot = false, artboard = null }){
 const D = document, { round, max, min, abs, floor, ceil } = Math, isSv = x=>x instanceof SVGElement, isGeo = x=>x instanceof SVGGeometryElement, PF = parseFloat, bga = c=>rgba(c.backgroundColor)[3], fam = e=>e.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim();
@@ -134,22 +135,37 @@ const blurOf = el=>{ for(let a = el, d = 0; a&&a!==D.body&&d < 8; a = a.parentEl
 const blurred = shown.filter(e=>e.text.length>=2&&e.op>=0.1&&blurOf(e.el));
 if(blurred.length) add('FAIL', 'blurred-text', `${blurred.length} text block(s) sit under a blur filter: ${blurred.slice(0, 3).map(e=>'"'+clip(e.text)+'"').join(', ')}; never blur text: show it sharp, or hide it (and say what is hidden in words)`);
 const low = [], ground = [], pc = peOn(); let unmeasured = 0;
+const PY = scrollY, PX = scrollX, picBg = el=>{ for(let a = el; a&&a!==html; a = a.parentElement) if(/url\(/.test(gcs(a).backgroundImage)) return true; return false; };
+const underText = e=>{ // v23: what is painted under the text when a layer that is no ancestor (a .band, .lip or photo sibling) sits between it and the ancestor ground
+const covers = (k, r)=>{ const b = bcr(k); return min(b.bottom, r.bottom)-max(b.top, r.top)>=0.6*r.height&&min(b.right, r.right)-max(b.left, r.left)>=0.6*min(r.width, b.width||1e9); }; // a stroke or a dot through the glyphs is text-overlap, not the ground
+const pin = pinned(e.el), cols = []; let other = false, pic = false, flat = true, seen = 0, hid = 0;
+for(const r of e.rects.filter((r, i, a)=>i % ceil(a.length/4)===0)){ let x = r.left < W&&r.right > 0?(max(r.left, 0)+min(r.right, W))/2:(r.left+r.right)/2, y = (r.top+r.bottom)/2; // the part on screen when it runs off the side
+if(!pin){ const ty = y < 0||y>=H?max(0, y+PY-H/2):PY, tx = x < 0||x>=W?max(0, x+PX-W/2):PX; if(scrollX!==tx||scrollY!==ty) scrollTo({ top: ty, left: tx, behavior: 'instant' }); y += PY-scrollY; x += PX-scrollX; } if(x < 0||x>=W||y < 0||y>=H) continue;
+const dx = pin?0:PX-scrollX, dy = pin?0:PY-scrollY, rv = { left: r.left+dx, right: r.right+dx, top: r.top+dy, bottom: r.bottom+dy, width: r.width, height: r.height };
+const st = D.elementsFromPoint(x, y), i = st.indexOf(e.el); if(i < 0) continue; if(st.slice(0, i).some(k=>!k.contains(e.el)&&!e.el.contains(k)&&covers(k, rv)&&(l=>!l||l.some(v=>v[3] > 0.99))(layersAt(k, x, y)))){ hid++; continue; } seen++;
+const c = []; let shut = false; for(const k of st.slice(i)){ if(k!==e.el&&!k.contains(e.el)&&!covers(k, rv)) continue; const l = layersAt(k, x, y); if(!k.contains(e.el)&&(!l||l.some(v=>v[3] > 0.05))) other = true; if(!l){ shut = true; flat = false; pic ||= k.matches('img,video,canvas,image,picture')||/url\(/.test(gcs(k).backgroundImage); break; } c.push(...l.filter(v=>v[3] > 0)); if(l.some(v=>v[3] > 0.99)) break; }
+if(!shut) cols.push(c.reverse().reduce((u, t)=>over(t, u), [255, 255, 255, 1])); }
+scrollTo({ top: PY, left: PX, behavior: 'instant' }); return { other, pic, cols: flat?cols:[], under: hid > 0&&!seen }; };
+const cutOf = el=>el.closest('[data-cut]')&&!el.closest('figcaption,caption,[data-caption],label');
 for(const e of shown){
 if(AB&&e.el.closest('[data-emboss],[data-foil]')){ exempt.push(`"${clip(e.text)}" (${e.el.closest('[data-emboss]')?'emboss':'foil'})`); continue; }
+if(cutOf(e.el)){ exempt.push(`"${clip(e.text)}" (cut)`); continue; } // a culled idea's own drawing, faded on purpose; its caption is still read
 const svgT = isSv(e.el), paint = svgT?e.cs.fill:e.cs.webkitTextFillColor||e.cs.color, fg = /^(rgb|#|hsl|color\(|lab|lch|oklab|oklch)/.test(paint)?rgba(paint):null;
 if(fg) fg[3] *= e.op*(svgT?+e.cs.fillOpacity:1);
 const halo = svgT&&/^stroke/.test(e.cs.paintOrder)&&e.cs.stroke!=='none'&&PF(e.cs.strokeWidth)*scaleOf(e.el)>=3?rgba(e.cs.stroke):null; // a knock-out halo is the text's ground
-const bgs = halo&&halo[3] > 0.95?[halo]:AB?bgAt(e):svgT?null:(b=>b&&[b])(bgOf(e.el)), bg = bgs?.[0], w = +e.cs.fontWeight, need = e.size*k>=24||(e.size*k>=18.66&&w>=700)?3:4.5;
-if(!bg||!fg||fg[3] < 0.05){ const c = clipOf(e.el), rs = e.rects.map(r=>[max(r.left, c.left, 0), max(r.top, c.top, 0), min(r.right, c.right, W), min(r.bottom, c.bottom, H)]).filter(([l, t, r2, b])=>r2-l>=2&&b-t>=2); if(!fg||fg[3] < 0.05||e.rects.some(r=>r.top>=H)) unmeasured++; else if(rs.length&&!(h=>h&&pinned(h)&&!pinned(h).contains(e.el))(D.elementFromPoint((rs[0][0]+rs[0][2])/2, (rs[0][1]+rs[0][3])/2))) ground.push({ text: clip(e.text), fg, need, rects: rs.map(([l, t, r2, b])=>[l, t, r2-l, b-t].map(Math.round)) }); continue; }
-const r = min(...bgs.map(b=>ratio(over(fg, b), b))); if(r < need) low.push(`"${clip(e.text)}" ${r.toFixed(2)}:1 needs ${need}`);
+const own = !halo&&!AB&&!svgT?underText(e):null; if(own?.under) continue; // under an opaque layer at every point it is not read (covered-content judges that)
+const anc = !own?.other&&!svgT&&(b=>b&&[b])(bgOf(e.el)), pic = !!own?.pic||(!own?.other&&!AB&&picBg(e.el));
+const bgs = halo&&halo[3] > 0.95?[halo]:AB?bgAt(e):svgT?null:own?.other?(own.cols.length?own.cols:null):anc||null, bg = bgs?.[0], w = +e.cs.fontWeight, need = e.size*k>=24||(e.size*k>=18.66&&w>=700)?3:4.5;
+if(!bg||!fg||fg[3] < 0.05){ const c = clipOf(e.el), rs = e.rects.map(r=>[max(r.left, c.left, 0), max(r.top, c.top, 0), min(r.right, c.right, W), min(r.bottom, c.bottom, H)]).filter(([l, t, r2, b])=>r2-l>=2&&b-t>=2); if(!fg||fg[3] < 0.05||e.rects.some(r=>r.top>=H)) unmeasured++; else if(rs.length&&!(h=>h&&pinned(h)&&!pinned(h).contains(e.el))(D.elementFromPoint((rs[0][0]+rs[0][2])/2, (rs[0][1]+rs[0][3])/2))) ground.push({ text: clip(e.text), fg, need, pic, rects: rs.map(([l, t, r2, b])=>[l, t, r2-l, b-t].map(Math.round)) }); continue; }
+const r = min(...bgs.map(b=>ratio(over(fg, b), b))); if(r < need) low.push(`"${clip(e.text)}" ${r.toFixed(2)}:1 needs ${need}${own?.other?' (on the layer painted under it)':''}${e.el.closest('[data-cut]')?' (a caption of a cut idea: fade only the drawing)':e.op < 0.95&&D.querySelector('[data-cut]')?' (faded: on a cut idea fade only the drawing, data-cut)':''}`);
 }
 pc.remove();
 if(low.length) add('FAIL', 'contrast', `${low.length} text block(s) under AA: ${low.slice(0, 4).join('; ')}`);
 if(unmeasured) add('WARN', 'contrast-unmeasured', `${unmeasured} text block(s) on an image or gradient could not be sampled (below the first screen, or a gradient fill): check them by eye at the darkest and lightest point; body text belongs on a solid or glass panel`);
 const ctl = [...qda('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=tab],[role=switch],[role=checkbox],[tabindex]:not([tabindex="-1"])')].filter(vis).filter(e=>!e.closest('.gb-switch')&&!srOnly(e)).filter(e=>!(e.tagName==='A'&&gcs(e).display==='inline'&&e.closest('p,li')));
 const hitBox = e=>{ const r = bcr(e), lab = e.closest('label')||(e.id&&D.querySelector(`label[for="${CSS.escape(e.id)}"]`)); if(!lab) return r; const q = bcr(lab); return { width: max(r.width, q.width), height: max(r.height, q.height) }; };
-const need = mobile?44:24, small = AB?[]:ctl.filter(e=>{ const r = hitBox(e); return r.width < need||r.height < need; });
-if(small.length) add('FAIL', 'target-size', `${small.length} control(s) under ${need}x${need}px${mobile?' on the phone (tap targets are 44px)':''}: ${small.slice(0, 3).map(e=>sel(e)+' '+round(bcr(e).width)+'x'+round(bcr(e).height)).join(', ')}`);
+const need = mobile?44:24, small = AB?[]:ctl.filter(e=>{ const r = hitBox(e); return gcs(e).pointerEvents!=='none'&&(round(r.width) < need||round(r.height) < need); }); // v23: 24 passes (WCAG 2.5.8), judged at the px it prints
+if(small.length) add('FAIL', 'target-size', `${small.length} control(s) under ${need}x${need}px${mobile?' on the phone (tap targets are 44px)':''}: ${small.slice(0, 3).map(e=>{ const r = hitBox(e); return sel(e)+' '+round(r.width)+'x'+round(r.height); }).join(', ')}`);
 const noAlt = [...qda('img:not([alt]),[role=img]:not([aria-label]):not([aria-labelledby]),svg[role=img]:not([aria-label]):not([aria-labelledby])')].filter(e=>!e.closest('.gb-switch,[aria-hidden="true"]')&&vis(e)&&!(isSv(e)&&e.querySelector(':scope > title')?.textContent.trim()));
 if(noAlt.length) add('FAIL', 'alt-missing', `${noAlt.length} image(s) with no alt text: ${noAlt.slice(0, 3).map(sel).join(', ')}; describe what it shows in alt, or alt="" when it is decoration`);
 const CTL = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=switch],[role=checkbox],[role=menuitem],[tabindex]:not([tabindex^="-"])';
@@ -296,15 +312,16 @@ const meets = r.top < H-1&&r.bottom > 1&&r.left < W-1&&r.right > 1, sideways = r
 if(cutOff||cover) add(unsure?'WARN':'FAIL', 'primary-offscreen', `the main action "${name}" ${cutOff?`is cut off by the ${r.bottom > H+1?'bottom':r.top < -1?'top':'side'} edge of the ${scr} (it sits ${round(r.top)} to ${round(r.bottom)}px down and ${round(r.left)} to ${round(r.right)}px across, in ${W}x${H})${moving(prim)?` in a sideways scroller ${sel(moving(prim))}`:''}`:`is covered by ${sel(pinned(cover)||cover)}`}${trap?`; its position: fixed is trapped by ${trap}`:''}; show it whole and uncovered, or move it clear of the edge (at 390 a sticky bottom bar works)${how}`);
 }
 if(wall&&!AB) for(const e of [...qsa('[data-primary]')].filter(x=>x!==prim&&vis(x)&&!place(x).inView)) add('FAIL', 'primary-offscreen', `"${clip(txtOf(e)||sel(e))}" (data-primary) sits outside the ${scr}; keep main actions in view`);
-const coverOf = e=>{ const r = bcr(e), x = r.left+r.width/2, y = r.top+r.height/2; if(x < 0||x>=W||y < 0||y>=H) return null; const h = D.elementFromPoint(x, y), p = h&&pinned(h); return p&&!p.contains(e)&&!e.contains(h)&&!p.closest('.gb-switch')?p:null; };
+const ptsOf = e=>{ let rs = [bcr(e)]; if(!e.matches(CTL)){ rg.selectNodeContents(e); const q = [...rg.getClientRects()].filter(r=>r.width>=2&&r.height>=2); if(q.length) rs = q.slice(0, 4); } return rs.flatMap(r=>[[r.left+r.width/2, r.top+r.height/2], [r.left+min(4, r.width/4), r.top+r.height/2], [r.right-min(4, r.width/4), r.top+r.height/2], [r.left+r.width/2, r.top+min(3, r.height/4)], [r.left+r.width/2, r.bottom-min(3, r.height/4)]]); };
+const coverOf = e=>{ for(const [x, y] of ptsOf(e)){ if(x < 0||x>=W||y < 0||y>=H) continue; const h = D.elementFromPoint(x, y), p = h&&pinned(h); if(p&&!p.contains(e)&&!e.contains(h)&&!p.closest('.gb-switch')) return p; } return null; }; // v23: any part of it, not only its middle
 const root = D.scrollingElement||html, scrollerOf = e=>{ for(let a = e.parentElement; a&&a!==D.body&&a!==html; a = a.parentElement){ const cs = gcs(a); if(/auto|scroll|overlay/.test(cs.overflowY)&&a.scrollHeight > a.clientHeight+1) return a; } return root; };
-const clear = (e, p, box)=>{ const pr = bcr(p), r = bcr(e); box.scrollBy({ top: pr.top > H/2?r.bottom-pr.top+4:-(pr.bottom-r.top+4), behavior: 'instant' }); };
+const topBar = p=>{ const r = bcr(p); return r.top < H/4&&r.bottom < H/2; }, clear = (e, p, box)=>{ const pr = bcr(p), r = bcr(e); box.scrollBy({ top: topBar(p)?-(pr.bottom-r.top+4):r.bottom-pr.top+4, behavior: 'instant' }); };
 const under = new Map(), end = new Map(), probe = (e, m)=>{
-if(pinned(e)||opac(e) < 0.1||e.closest('[inert],[aria-hidden="true"]')) return; const p = coverOf(e); if(!p) return;
+if(pinned(e)||opac(e) < 0.1||e.closest('[inert],[aria-hidden="true"]')) return; const p = coverOf(e); if(!p||m===end&&topBar(p)) return; // v26: a top bar at the end is scrolled past
 const kept = []; for(let a = e.parentElement; a; a = a.parentElement) kept.push([a, a.scrollTop, a.scrollLeft]); if(!kept.some(([a])=>a===root)) kept.push([root, root.scrollTop, root.scrollLeft]);
 if(e.matches(CTL)) e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
 else { const box = scrollerOf(e); let q = p; for(let i = 0; q&&i < 4; i++){ clear(e, q, i % 2&&box!==root?root:box); q = coverOf(e); } }
-if(coverOf(e)) m.set(e, p); for(const [a, t, l] of kept) a.scrollTo({ top: t, left: l, behavior: 'instant' });
+const g = bcr(e); if(coverOf(e)||g.bottom<=0||g.top>=H) m.set(e, p); for(const [a, t, l] of kept) a.scrollTo({ top: t, left: l, behavior: 'instant' });
 };
 const ex = m=>`${[...new Set([...m.values()].map(sel))].join(', ')} and stay there${m===end?'':' when scrolled or focused'}: ${[...m.keys()].slice(0, 3).map(e=>e.matches(CTL)?sel(e):`"${clip(txtOf(e))}"`).join(', ')}; give the page padding-bottom and scroll-padding-bottom on its scroller (html, or the app shell's main; top for a top bar) equal to the height of every bar pinned to that edge together`;
 for(const e of new Set([...ctl.filter(c=>onFirst(bcr(c), c)), ...fold.filter(x=>!x.el.closest(CTL)).map(x=>x.el)])) probe(e, under);
@@ -368,7 +385,8 @@ if(k < 0.97){ if(head) cutHead++; if(btn) cutBtn++; cutLab.push(`"${clip(t)}" (s
 if(cutLab.length) add(cutLab.length > 3||cutHead||cutBtn?'FAIL':'WARN', 'truncated-label', `${cutLab.length} short label(s) cut by an ellipsis${cutHead?` (${cutHead} of them heading(s), cut on a normal day)`:''}${cutBtn?` (${cutBtn} on a button or the main action)`:''}: ${cutLab.slice(0, 3).join(', ')}; a name under 24 characters, a heading and a button label at any length show whole: give it room, let it wrap, or shorten it`);
 const txt = D.body.innerText;
 const ownTxt = shown.filter(e=>!e.el.closest('[data-user-text]')).map(e=>e.text).join(' ');
-const VERB = /^(?:hold|tap|swipe|press|click|slide|drag|enter|check|type|scan|sign|use|reply|text|call|pay|pull|double|select|choose|upload|add)\b/i, phTxt = [...new Set(shown.filter(e=>!e.el.closest('[data-user-text]')).flatMap(e=>{ const t = e.text.replace(/\s+/g, ' ').trim(), m = !VERB.test(t)&&/^\(?((?:[\w'’:,-]+ ){0,3}\(?to confirm\)?|wordmark|your logo|logo here)\)?[.:]?$/i.exec(t); return [...(t.match(/\b(?:lorem(?: ipsum)?|dolor sit|john doe|jane doe|acme|item \d|user name|tbd)\b/gi)||[]), ...(m?[m[1]]:[])]; }).map(x=>x.toLowerCase()))];
+// v23: a logo sheet's labels (Wordmark, Lockup, Favicon) name its parts, never placeholders
+const VERB = /^(?:hold|tap|swipe|press|click|slide|drag|enter|check|type|scan|sign|use|reply|text|call|pay|pull|double|select|choose|upload|add)\b/i, phTxt = [...new Set(shown.filter(e=>!e.el.closest('[data-user-text]')).flatMap(e=>{ const t = e.text.replace(/\s+/g, ' ').trim(), m = !VERB.test(t)&&!(AB&&/^(?:(?:primary|secondary|horizontal|stacked|reversed|one colour|mono) )?(?:wordmark|monogram|logotype|lockup|favicon|symbol)s?(?: (?:only|alone|on (?:light|dark)))?[.:]?$/i.test(t))&&/^\(?((?:[\w'’:,-]+ ){0,3}\(?to confirm\)?|wordmark|your logo|logo here)\)?[.:]?$/i.exec(t); return [...(t.match(/\b(?:lorem(?: ipsum)?|dolor sit|john doe|jane doe|acme|item \d|user name|tbd)\b/gi)||[]), ...(m?[m[1]]:[])]; }).map(x=>x.toLowerCase()))];
 if(phTxt.length) add('FAIL', 'placeholder', `placeholder copy on the page (${phTxt.slice(0, 6).join(', ')}); write the product's own words or plausible sample names and data, each listed once under To confirm in the report, never in the UI`);
 const STOCK = /\b(?:unlock(?:s|ing)? (?:your|their|the|its) (?:full |true )?potential|unleash(?:es|ing)? (?:your|the) (?:full )?(?:power|potential)|supercharge(?:s)? your \w+|seamless(?:ly)? (?:experience|integration|workflow|solution)s?|elevate(?:s)? your (?:experience|game|brand|business|workflow)|empower(?:s|ing)? (?:you|your (?:team|business)|teams|businesses) to|effortless(?:ly)? (?:experience|solution)s?|cutting[- ]edge (?:technology|solutions?|platform)|next[- ]gen(?:eration)? (?:platform|solutions?|experience)|world[- ]class (?:experience|solutions?|platform|service)|all[- ]in[- ]one (?:solution|platform|hub)|revolutioni[sz]e(?:s)? (?:the way|how) you|takes? (?:it|your \w+|things) to the next level|reimagined for the modern|streamline(?:s)? your workflow|game[- ]chang(?:er|ing))\b/gi;
 const filler = [...new Set((ownTxt.match(STOCK)||[]).map(x=>x.toLowerCase()))];
@@ -384,6 +402,12 @@ return !txtOf(e).trim()&&!e.textContent.trim()&&!laid&&!e.querySelector('img,svg
 const phImg = [...qda('img')].filter(e=>!e.closest('.gb-switch')&&vis(e)&&((e.complete&&!e.naturalWidth)||/placehold|placeholder|dummyimage|placekitten|fakeimg|\/via\.placeholder/i.test(e.currentSrc||e.src||'')));
 const ph = [...phBox.filter(e=>!phBox.some(o=>o!==e&&o.contains(e))).map(e=>[e, 'a flat colour box']), ...phImg.map(e=>[e, e.complete&&!e.naturalWidth?'an image that did not load':'a placeholder image service'])];
 if(ph.length) add('FAIL', 'placeholder-media', `${ph.length} placeholder picture(s): ${ph.slice(0, 3).map(([e, why])=>{ const r = bcr(e); return `${sel(e)} ${round(r.width)}x${round(r.height)} (${why})`; }).join(', ')}; show the real picture (the pictures ladder in gobanana-draft/pictures), draw the thing with type and shapes, or cut the box (a drawn shape on purpose: data-shape)`);
+const skew = [...qda('img,video')].filter(e=>!e.closest('.gb-switch,[data-viz],[aria-hidden="true"]')&&vis(e)&&opac(e)>=0.1).flatMap(e=>{ const nw = e.naturalWidth||e.videoWidth, nh = e.naturalHeight||e.videoHeight, cs = gcs(e), w = PF(cs.width), h = PF(cs.height); // v23: a picture drawn out of its shape, anywhere on the page
+if(!nw||!nh||cs.objectFit!=='fill'||w < 16||h < 16||/\.svg(\?|#|$)|^data:image\/svg/i.test(e.currentSrc||e.src||'')) return []; const d = abs(w/h/(nw/nh)-1); return d > 0.03?[`${sel(e)} ${round(w)}x${round(h)} from ${nw}x${nh} (${round(d*100)}% out of shape)`]:[]; });
+if(skew.length) add('FAIL', 'stretched-image', `${skew.length} picture(s) stretched or squashed: ${skew.slice(0, 3).join(', ')}; keep its shape: object-fit: cover (or contain), or set one side and height: auto`);
+{ const big = e=>e.px>=20||!!e.el.closest('h1,h2,h3,[role=heading],[data-primary],button,[role=button],[role=status]'), when = (re, ar2)=>shown.filter(e=>big(e)&&words(e)>=2&&(re.test(e.text)||ar2.test(e.text))); // a claim, never a one-word column or tab label
+const td = when(/\b(today|tonight|this (morning|afternoon|evening))\b/i, /(^|[^؀-ۿ])(اليوم|الليلة)(?![؀-ۿ])/), tm = when(/\btomorrow\b/i, /(^|[^؀-ۿ])(غدا|غدًا|غداً|بكرة)(?![؀-ۿ])/);
+if(td.length&&tm.length&&!td.every(e=>tm.includes(e))) add('WARN', 'time-claims', `the screen claims "today" ("${clip(td[0].text)}") and "tomorrow" ("${clip(tm.find(e=>!td.includes(e))?.text||tm[0].text)}") at once; one state makes one claim about when: pick it by the clock and shoot each side of the cut-off (--at <ISO time>)`); }
 const picOk = e=>{ const r = bcr(e); return r.width>=64&&r.height>=64&&r.width*r.height>=9000&&vis(e)&&opac(e)>=0.1&&!e.closest('.gb-switch,[data-viz]'); };
 if(!noSlot&&(subject||qsa('input:not([type=hidden]),select,textarea,[role=switch]').length < 2)&&![...qsa('img,video,canvas,svg,[data-sample-image],[data-3d]')].some(e=>picOk(e)&&!(isSv(e)&&e.ownerSVGElement)&&(e.localName!=='img'||e.naturalWidth > 0)&&(e.localName!=='svg'||e.querySelector('use')||e.querySelectorAll('path,circle,ellipse,polygon,rect,image').length>=2))&&![...qsa('*')].some(e=>/url\(/.test(gcs(e).backgroundImage)&&picOk(e))) add('WARN', 'no-picture', `no picture of the subject${subject?` (${subject})`:''} on the page: no image, illustration or background picture of 96px square or more (64px a side, 9,000 square px in all); show it (playbook gobanana-draft/pictures)`);
 if(ar&&/[\u064B-\u065F\u0670]/.test(txt)) add('FAIL', 'ar-diacritics', 'Arabic diacritics on the page');
@@ -542,15 +566,21 @@ return { w, h, at: (x, y)=>{ const i = y * st + x * bpp; return bpp < 3 ? [out[i
 const lum = c=>{ const f = x=>((x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
 const contrast = (a, b)=>{ const [x, y] = [lum(a), lum(b)].sort((m, n)=>n - m); return (x + 0.05) / (y + 0.05); }, blend = (t, u)=>[0, 1, 2].map(i=>t[i] * t[3] + u[i] * (1 - t[3]));
 const browser = guard(await pw.chromium.launch().catch(cannot)), runs = [], report = [];
-try { rmSync(noRender, { force: true }); } catch {}
 const pageUrl = src=>{ const [fp, q] = src.split('?'); return new URL(/^https?:|^file:/.test(src) ? src : pathToFileURL(resolve(fp)).href + (q ? '?' + q : '')); };
 const LAYOUT = ['overflow', 'text-overlap', 'clipped-text', 'text-spill', 'covered-content', 'home-indicator', 'hidden-shown', 'small-text'];
-const settle = async (page, ms)=>{ await page.evaluate(()=>document.fonts.ready); await page.waitForTimeout(ms); };
+// v23: text over a photo, judged region by region: each cell about a line tall, the ground under its glyphs averaged; the worst cell under AA FAILs
+const worstRegion = (g, full, bare)=>{ let worst = null, at = '', L = [];
+for(const [x, y, w, h] of g.rects){ const s = Math.max(8, Math.round(h)); for(let cx0 = x; cx0 < x + w; cx0 += s){ const ink = [], all = [];
+for(let j = y; j < Math.min(y + h, bare.h); j++) for(let i = cx0; i < Math.min(cx0 + s, x + w, bare.w); i++){ const a = full.at(i, j), b = bare.at(i, j); all.push(b); if(Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 40) ink.push(b); }
+const px = ink.length >= 6 ? ink : all; if(px.length < 6) continue; const m = [0, 1, 2].map(k=>px.reduce((t, p)=>t + p[k], 0) / px.length), c = contrast(blend(g.fg, m), m); L.push(...px.map(lum));
+if(worst==null || c < worst){ worst = c; at = lum(m) > 0.5 ? 'light' : 'dark'; } } }
+if(worst==null) return null; L.sort((a, b)=>a - b); return { worst, at, spread: Math.round((L[Math.floor(L.length * 0.95)] - L[Math.floor(L.length * 0.05)]) * 100) / 100 }; };
+const settle = settleFonts;
 async function measureRun(r, src){
-const page = await browser.newPage({ viewport: { width: r.w, height: r.h }, reducedMotion: r.reduce ? 'reduce' : 'no-preference' });
+const page = await browser.newPage({ viewport: { width: r.w, height: r.h }, reducedMotion: r.reduce ? 'reduce' : 'no-preference' }); await clockAt(page, clockTime);
 const u = pageUrl(urlFor[r.lang] || src); if(r.lang && !urlFor[r.lang]) u.searchParams.set('lang', r.lang); if(r.state) u.searchParams.set('state', r.state);
 const wait = 1500;
-await page.goto(u.href, { waitUntil: 'load' }); await settle(page, wait);
+await page.goto(u.href, { waitUntil: 'load' }); await page.evaluate(()=>Promise.race([Promise.all([...document.images].map(i=>{ if(i.loading==='lazy') i.loading = 'eager'; return i.decode().catch(()=>{}); })), new Promise(r=>setTimeout(r, 5000))])).catch(()=>{}); await settle(page, wait);
 const res = await page.evaluate(MEASURE, { want: r.lang, allow, landing, main: r.w===mainW, subject, noSlot, artboard });
 if(r.state){ res.findings = res.findings.filter(f=>LAYOUT.includes(f.id)); res.ground = []; }
 if(artboard && !r.reduce && !r.state){ const q = squint(png(await page.screenshot({ type: 'png' }))); res.measured.squint = q; if(q.top < 0.3) res.findings.push({ level: 'WARN', id: 'no-focal-point', msg: `squinted, the strongest region holds ${q.top} of the contrast (${q.blobs} regions; 0.3 or more): make one thing lead` }); }
@@ -566,7 +596,8 @@ const t = [e.querySelector('[data-mechanic-target]'), ...kids, e.matches('button
 let sc = null; for(let a = e; a && a!==document.body && a!==document.documentElement && !sc; a = a.parentElement){ const cs = getComputedStyle(a); if(/auto|scroll/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 1) sc = 'box'; }
 return { x: x + scrollX, y: y + scrollY, width, height, cx: Math.min(Math.max(mx, 1), innerWidth - 1), cy: Math.min(Math.max(my, 1), innerHeight - 1), tx: tr ? tr.left + tr.width / 2 : null, ty: tr ? tr.top + tr.height / 2 : null, scrolls: sc || ((document.scrollingElement || document.documentElement).scrollHeight > innerHeight + 1 ? 'page' : null), rtl: getComputedStyle(e).direction==='rtl', name: e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') }; });
 if(kind!=='scroll') await el.scrollIntoViewIfNeeded().catch(()=>{});
-const b = await box(), shot = ({ x, y, width, height })=>page.screenshot({ fullPage: true, clip: { x, y, width, height } }); if(b.width < 1 || b.height < 1) continue;
+let b = await box(); const shot = ({ x, y, width, height })=>page.screenshot({ fullPage: true, clip: { x, y, width, height } }); if(b.width < 1 || b.height < 1) continue;
+if(kind==='scroll' && b.scrolls==='page' && b.y >= r.h){ await page.evaluate(y=>scrollTo(0, y), Math.round(b.y - r.h * 0.8)); await page.waitForTimeout(400); b = await box(); } // v24: a box below the first screen starts as it enters
 const before = await shot(b), m = page.mouse;
 if(kind==='scroll' && b.scrolls==='page') await page.evaluate(()=>scrollBy(0, innerHeight)); else if(kind==='scroll'){ await m.move(b.cx, b.cy); await m.wheel(0, r.h); }
 else if(kind==='tap') await m.click(b.tx ?? b.cx, b.ty ?? b.cy); else { await m.move(b.cx, b.cy); await m.down(); await m.move(b.cx + (b.rtl ? 200 : -200), b.cy, { steps: 10 }); await m.up(); }
@@ -584,15 +615,18 @@ await page.evaluate(()=>scrollTo(0, 0)); await page.reload({ waitUntil: 'load' }
 }
 if(res.ground.length && !r.reduce) try {
 const full = png(await page.screenshot()); await page.addStyleTag({ content: '*,*::before,*::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important;transition:none!important}text,tspan,textPath{fill:transparent!important;stroke:transparent!important}' });
-await page.waitForTimeout(80); const bare = png(await page.screenshot()), low = [];
+await page.waitForTimeout(80); const bare = png(await page.screenshot()), low = [], onPic = [];
 for(const g of res.ground){
 const ink = [], box = [];
 for(const [x, y, w, h] of g.rects) for(let j = y; j < Math.min(y + h, bare.h); j++) for(let i = x; i < Math.min(x + w, bare.w); i++){ const a = full.at(i, j), b = bare.at(i, j); if(Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 40) ink.push(b); else if(j >= y + h * 0.2 && j < y + h * 0.8) box.push(b); }
-const px = ink.length >= 6 ? ink : box; if(!px.length) continue; px.sort((a, b)=>lum(a) - lum(b));
+const px = ink.length >= 6 ? ink : box; if(!px.length) continue;
+if(g.pic){ const r = worstRegion(g, full, bare); if(r && r.worst < g.need) onPic.push(`"${g.text}" ${r.worst.toFixed(2)}:1 needs ${g.need} where the picture is ${r.at} (spread ${r.spread} in luminance)`); continue; }
+px.sort((a, b)=>lum(a) - lum(b));
 const worst = Math.min(...[px[Math.floor(px.length * 0.05)], px[Math.floor(px.length * 0.95)]].map(b=>contrast(blend(g.fg, b), b)));
 if(worst < g.need) low.push(`"${g.text}" ${worst.toFixed(2)}:1 needs ${g.need}`);
 }
 if(low.length) res.findings.push({ level: 'FAIL', id: 'contrast-ground', msg: `${low.length} text block(s) on glass, a gradient or an image fall under AA at the worst point of the ground: ${low.slice(0, 4).join('; ')}; darken or lighten the text, or put it on a more solid panel` });
+if(onPic.length) res.findings.push({ level: 'FAIL', id: 'text-on-image', msg: `${onPic.length} text block(s) over a photo fall under AA in the worst part of the picture behind them: ${onPic.slice(0, 3).join('; ')}; a scrim or a dark fade under the text, a calmer crop, or a solid panel` });
 } catch(e){ res.findings.push({ level: 'WARN', id: 'contrast-unmeasured', msg: `${res.ground.length} text block(s) on an image or gradient could not be sampled (${String(e.message || e).split('\n')[0]}): check them by eye` }); }
 delete res.ground;
 if(!r.reduce && !r.state && r.w===mainW) try {
@@ -625,7 +659,7 @@ const own = langs.length ? langs : [...new Set(views.map(x=>x.lang).filter(Boole
 const measure = defaultView && wide.length ? { fails, textElements: Math.max(0, ...wide.map(x=>x.measured.textElements)), ...(bodies.length ? { bodyPx: Math.min(...bodies) } : {}), ...(views.some(x=>x.measured.runningText) ? {} : { noRunningText: true }), languages } : null;
 const by = new Map(); for(const x of report) for(const f of x.findings){ const k = f.level + ' ' + f.id, e = by.get(k) || { level: f.level, id: f.id, msgs: new Map() }; e.msgs.set(f.msg, [...(e.msgs.get(f.msg) || []), x.run]); by.set(k, e); }
 const findings = [...by.values()].sort((a, b)=>(a.level===b.level ? 0 : a.level==='FAIL' ? -1 : 1)).map(e=>({ level: e.level, id: e.id, msgs: [...e.msgs].map(([msg, runs])=>({ msg, runs })) }));
-const summary = { tool: 'gb-measure', version: 3, target: src || urlFor, at: new Date().toISOString(), viewports: viewports.map(([w, h])=>`${w}x${h}`), ...(artboard ? { artboard: { size: `${artboard.w}x${artboard.h}`, displayWidth: artboard.display } } : {}), languages, fails, warns: warnIds.length, failIds, warnIds, measure, ...(artboard && measure ? { textElements: measure.textElements } : {}), parts: [...new Set(report.flatMap(x=>x.parts || []))],
+const summary = { tool: 'gb-measure', version: 3, target: src || urlFor, at: new Date().toISOString(), viewports: viewports.map(([w, h])=>`${w}x${h}`), ...(clockTime ? { clock: clockTime.toISOString() } : {}), ...(artboard ? { artboard: { size: `${artboard.w}x${artboard.h}`, displayWidth: artboard.display } } : {}), languages, fails, warns: warnIds.length, failIds, warnIds, measure, ...(artboard && measure ? { textElements: measure.textElements } : {}), parts: [...new Set(report.flatMap(x=>x.parts || []))],
 floor: { bodyPx: { default: 16, ar: 17 }, smallestPx: 14, tapPx: { 390: 44, 1440: 24 }, contrast: { text: 4.5, large: 3 } },
 states: stateIds, runs: report.map(x=>({ run: x.run, lang: x.lang, width: x.width, ...(x.reduced || x.state ? { ...(x.reduced ? { reduced: true } : { state: x.state }) } : { textElements: x.measured.textElements, bodyPx: x.measured.bodyPx, smallText: x.measured.smallText, sizes: x.measured.sizes, arabicChars: x.measured.arabicChars, dir: x.measured.dir }), fails: [...new Set(x.findings.filter(f=>f.level==='FAIL').map(f=>f.id))], warns: [...new Set(x.findings.filter(f=>f.level==='WARN').map(f=>f.id))] })),
 findings: findings.map(e=>({ level: e.level, id: e.id, msg: e.msgs[0].msg, runs: e.msgs.flatMap(m=>m.runs) })) };
@@ -638,18 +672,13 @@ summary.round1 = same ? prev.round1 || { fails: prev.fails, warns: prev.warns, f
 if(prev?.lint && fp && prev.lint.file===fp && prev.lint.mtimeMs===mtimeMs){ summary.lint = prev.lint; summary.lintFails = prev.lint.fails; if(measure) measure.lintFails = prev.lint.fails; if(summary.round===1) summary.round1.lintFails = prev.lint.fails; summary.failIds = [...new Set([...failIds, ...(prev.lint.rules || [])])]; }
 summary.checks = { fails: summary.round1.fails, warns: summary.round1.warns, ...(summary.round1.lintFails != null ? { lintFails: summary.round1.lintFails } : {}) };
 try { mkdirSync(dirname(jsonPath), { recursive: true }); writeFileSync(jsonPath, JSON.stringify(summary, null, 1)); } catch(e){ console.error('could not write ' + jsonPath + ': ' + e.message); }
-if(fp) try {
-const dir = join(process.env.TMPDIR || '/tmp', 'gb'), sp = join(dir, 'checked.json'); mkdirSync(dir, { recursive: true }); let st = {}; try { st = JSON.parse(readFileSync(sp, 'utf8')); } catch {}
-const was = st[fp];
-st[fp] = { mtimeMs, fails: was?.mtimeMs===mtimeMs ? Math.max(was.fails, fails) : fails, at: Date.now(), summary: jsonPath }; writeFileSync(sp, JSON.stringify(st));
-} catch {}
 return { summary, findings, measure, fails };
 }
 const fileOf = src=>{ try { return src && !/^https?:/.test(src) ? (src.startsWith('file:') ? fileURLToPath(src.split('?')[0]) : resolve(src.split('?')[0])) : null; } catch { return null; } };
 const firstLang = async src=>{ try { const p = await browser.newPage({ viewport: { width: mainW, height: mainH } }); await p.goto(pageUrl(src).href, { waitUntil: 'load' }); const l = (await p.evaluate(()=>document.documentElement.lang || '')).trim().toLowerCase().split(/[-_]/)[0]; await p.close(); return /^[a-z]{2,3}$/.test(l) ? l : null; } catch { return null; } };
 const extra = (()=>{ try { const q = String(target || '').split('?')[1]; return q ? [...new URLSearchParams(q)].filter(([k])=>!/^(lang|shot)$/.test(k)).map(([k, v])=>`-${k}-${v}`).join('').replace(/[^\w-]/g, '') : ''; } catch { return ''; } })();
-const jsonPath = join(resolve(outDir || join(process.env.TMPDIR || '/tmp', 'gb', 'shots')), `measure${extra}.json`);
-if(lint && !extra && fileOf(target)) spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'gb-lint.mjs'), fileOf(target), ...(tp ? ['--tokens', tp] : []), artboard ? '--artboard' : '--fix', '--measure-dir', dirname(jsonPath)], { stdio: [0, 2, 2] });
+const jsonPath = join(resolve(outDir || outDefault('shots')), `measure${extra}.json`);
+if(lint && !extra && fileOf(target)) spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'gb-lint.mjs'), fileOf(target), ...(tp ? ['--tokens', tp] : []), ...(artboard ? ['--artboard'] : fix ? ['--fix'] : []), '--measure-dir', dirname(jsonPath)], { stdio: [0, 2, 2] });
 if(!langGiven && target){ const l = await firstLang(target); if(l) languages = [l]; }
 for(const lang of languages) for(const [w, h] of viewports) runs.push({ lang, w, h, reduce: false });
 runs.push({ lang: languages[0], w: mainW, h: mainH, reduce: true });

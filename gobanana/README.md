@@ -6,9 +6,9 @@ GoBanana is a Claude plugin for one crazy idea over a page or two: a launch page
 
 Ask your agent to "go wild" on a page. GoBanana bends the brief into unexpected directions, each with a full visual spec, fills a moodboard canvas with two zones of linked references (the wild idea as images, and real UI for your platform), and hands the direction you keep to Claude Code, Cursor, Copilot, Codex, v0 or Lovable as scoped files. Then it can screenshot what you built and grade it against the direction.
 
-The plugin connects your agent to the GoBanana MCP server and adds 13 skills and 5 subagents. Each one is a short stub: it holds the safety rules and calls the GoBanana `get_playbook` tool, and the server sends the full playbook (which tools to call, in which order, and how to present the results) when it is needed. Playbook updates reach you without reinstalling the plugin.
+The plugin connects your agent to the GoBanana MCP server and adds 13 skills, 5 subagents and the GoBanana playbooks they follow. Each skill holds its safety rules and reads its steps from the playbooks bundled in `playbooks/` (the intake, the order of the GoBanana tools to call, the craft rules, the check commands); the server's tools return data (references, boards, briefs, exports) and short hints. The plugin has no hooks and fetches no instructions at run time. A new release of the plugin brings new playbooks.
 
-> Status: v0.9.15, beta. The server runs at `https://gobanana.fun`.
+> Status: v0.9.18, beta. The server runs at `https://gobanana.fun`.
 
 ## Install
 
@@ -42,13 +42,13 @@ Add the server in your agent first (each one has a setup page: https://gobanana.
 npx skills add MaherFayad/gobanana-plugin
 ```
 
-It reads the marketplace in MaherFayad/gobanana-plugin and copies the 13 skills into your agent's skills folder. It does not add the subagents, the hooks or the connector, and Finished mode needs Claude Code. Update them with `npx skills update`.
+It reads the marketplace in MaherFayad/gobanana-plugin and copies the 13 skills into your agent's skills folder. It does not add the subagents or the connector, and Finished mode needs Claude Code. Update them with `npx skills update`.
 
 ### Connector or plugin server
 
-The plugin brings its own server entry (`.mcp.json`, `https://gobanana.fun/api/mcp`, OAuth) so Claude Code works out of the box. On claude.ai the GoBanana connector gives the same tools under another name (`mcp__GoBanana__*` instead of `mcp__plugin_gobanana_gobanana__*`).
+The plugin brings its own server entry (`.mcp.json`, `https://gobanana.fun/api/mcp?client=plugin`, OAuth; `client=plugin` tells the server to point its tool hints at the plugin's skills) so Claude Code works out of the box. On claude.ai the GoBanana connector gives the same tools under another name (`mcp__GoBanana__*` instead of `mcp__plugin_gobanana_gobanana__*`).
 
-- If the claude.ai GoBanana connector is connected, use it. Every skill, subagent and hook works with whichever GoBanana tools are there, under any prefix.
+- If the claude.ai GoBanana connector is connected, use it. Every skill and subagent works with whichever GoBanana tools are there, under any prefix.
 - In a claude.ai cloud session the plugin's own server may show "requires authentication": that session can not run the OAuth login. This is expected and harmless while the connector is connected.
 - With no GoBanana tools at all, the skills tell you to connect the GoBanana connector at claude.ai or run `/mcp` in Claude Code.
 
@@ -132,10 +132,10 @@ From 3 up, a direction can own the whole page layout. Work screens (dashboards, 
 
 ### MCP tools
 
-`ping`, `get_playbook`, `pick_taste`, `bend_brief`, `search_references`, `rate_references`, `rate_directions`, `new_canvas`, `open_canvas`, `add_to_canvas`, `get_upload_link`, `place_kept`, `arrange_canvas`, `get_canvas`, `get_snapshot`, `cut_parts`, `frankenstein_page`, `remix_frankenstein`, `update_frankenstein`, `extract_palette`, `reconcile_direction`, `export_kit`, `delete_canvas`, `send_feedback`.
+`ping`, `pick_taste`, `bend_brief`, `search_references`, `rate_references`, `rate_directions`, `new_canvas`, `open_canvas`, `add_to_canvas`, `get_upload_link`, `place_kept`, `arrange_canvas`, `get_canvas`, `get_snapshot`, `cut_parts`, `frankenstein_page`, `remix_frankenstein`, `update_frankenstein`, `extract_palette`, `reconcile_direction`, `export_kit`, `delete_canvas`, `send_feedback`.
 
 - `ping` checks the connection and names the oldest plugin version the server supports (`minPlugin`).
-- `get_playbook` returns the playbook for a skill, a step or a subagent by name (for example `gobanana-explore` or `gobanana-explore/intake`). Every skill and subagent calls it first.
+- The server also has `get_playbook`, which serves the same playbooks to connector clients that have no plugin. The plugin never calls it: it reads its bundled copy.
 
 - `pick_taste` shows up to 9 curated screens (different looks, light and dark both) from the reference index so you can choose a look by pointing; with a board they go in a "Pick your look" section. Tell the agent the numbers you liked and disliked; it passes the matching ids and gets back ranked style words, ground, mood, density and any clashes, which the agent uses as your taste. It uses no AI and no search quota, and stores no images.
 - `get_upload_link` returns a short-lived upload link for one screenshot of your own draft, so a draft can go on the board; the image is your own build, never a reference.
@@ -184,7 +184,7 @@ Frankenstein pages: the nav from one reference, part of the hero from another, t
 
 1. **Pick the board, the platform and one page type** (landing, pricing, dashboard home, a phone home screen).
 2. **Look and slice.** The agent looks at each reference when it can see it, picks the strongest parts, and calls `cut_parts` with a role, a tight crop, light or dark, and a `steal:` note. It aims for 2 to 4 candidates per role from at least 4 sources. If it cannot see the images it says so, cuts by role only, and every crop is marked as a guess.
-3. **Stack.** `frankenstein_page` with a recipe (for a website: nav, hero, logos, features, cards, testimonial, cta, footer) and 3 or 4 variants, or with the exact rows you dictated ("nav from this, hero from that").
+3. **Stack.** `frankenstein_page` with a recipe (for a website: nav, hero, content, gallery, stats, cta, footer) and 3 or 4 variants, or with the exact rows you dictated ("nav from this, hero from that").
 4. **Judge and fix.** Rhythm, hierarchy, contrast jumps, seams, and whether it reads as one page. Fixes go through `update_frankenstein` (swap, move, recrop, widths); `remix_frankenstein` keeps the rows you like and swaps the rest. Modes `even` and `wireframe` help you judge structure.
 5. **Present.** A numbered skeleton per variant: role, what it steals, and the source link.
 6. **Hand off.** FRANKENSTEIN.md (Free) and frankenstein-wireframe.html (Pro, grey boxes, no reference images). BUILD-PROMPT.md lists the Frankenstein pages. Build, then critique.
@@ -193,7 +193,7 @@ Nothing is cut out of an image file. A part is a rectangle the browser shows ove
 
 ## Harness pack
 
-`gobanana-handoff` writes the pack for the tools it finds in your repo: `CLAUDE.md` or `.claude/` for Claude Code, `.cursor/` for Cursor, `.github/` instructions for Copilot, `AGENTS.md` for Codex, and a paste-ready BUILD-PROMPT.md for v0 and Lovable. It merges a marked section into AGENTS.md and CLAUDE.md and never overwrites them. See [Hand off](https://gobanana.fun/docs/guides/handoff/) for what each file holds and example AGENTS.md and CLAUDE.md sections.
+`gobanana-handoff` proposes the pack for the tools it finds in your repo, and writes an instruction file only when you say yes after seeing its exact text: `CLAUDE.md` or `.claude/` for Claude Code, `.cursor/` for Cursor, `.github/` instructions for Copilot, `AGENTS.md` for Codex, and a paste-ready BUILD-PROMPT.md for v0 and Lovable. It merges a marked section into AGENTS.md and CLAUDE.md and never overwrites them. See [Hand off](https://gobanana.fun/docs/guides/handoff/) for what each file holds and example AGENTS.md and CLAUDE.md sections.
 
 ## Hard rules on images and sources
 
@@ -208,8 +208,16 @@ Nothing is cut out of an image file. A part is a rectangle the browser shows ove
 ## Privacy
 
 - The GoBanana server records which tools are used and whether they work, never what you type. See the [privacy policy](https://gobanana.fun/en/privacy).
-- The plugin's hooks run on your machine and send nothing anywhere: they keep a small session flag in your temp folder and never read your conversation history.
+- The plugin has no hooks and changes no settings. It writes CLAUDE.md, AGENTS.md, Cursor rules or Copilot instructions only when you ask, after showing the exact block.
+
+## What the plugin runs, sends and fetches
+
+- **The GoBanana server** (`https://gobanana.fun/api/mcp?client=plugin`, OAuth sign in). The skills send it your brief, the intake answers (product, audience, goal, market, must-keeps, language, style words), your ratings and notes, and the boards you build. It sends back references (links and metadata), directions, board data and export files.
+- **Screenshots of your own drafts** go to the server only when a skill places them on your board: `get_upload_link` gives a link and the skill sends the file with `curl -T` (an HTTP PUT). Never a reference image, and never `fidelity.jpg`.
+- **Check scripts** in `tools/` (gb-shoot, gb-measure, gb-lint, gb-fidelity, gb-probe, gb-sheet, gb-inventory, gb-motion, gb-frames, gb-guard) run with your own Node.js, only when a skill runs them; the skills that run them pre-approve exactly those files in `allowed-tools`. They load Playwright from your project (`npm i -D playwright`) and ffmpeg from your PATH, and install nothing. They write to `--out` or `design/gobanana/.checks/` and delete only the temporary folder they made in the same run.
+- **Playbooks** in `playbooks/` are plain Markdown files the skills and subagents read from disk and follow. They are part of the plugin, so you can read every instruction the agent follows; they change only with a plugin release. See [playbooks/LICENSE](playbooks/LICENSE).
+- **Fetches by the scripts:** gb-fidelity reads the hero reference image from its link into memory to compare (never saved); gb-frames downloads a video reference (an X post's media, a direct file) into a folder it made, reads frames and deletes the folder. Nothing else is fetched, and no script or instruction is downloaded to run.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The plugin's code is MIT, see [LICENSE](LICENSE). The playbooks in `playbooks/` are not under MIT: they are CC BY-NC-ND 4.0, copyright Maher Fayad, see [playbooks/LICENSE](playbooks/LICENSE). Read and share them unchanged with credit for non-commercial use; no commercial use and no changed versions.

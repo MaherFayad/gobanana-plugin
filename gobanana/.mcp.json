@@ -2,7 +2,7 @@
   "mcpServers": {
     "gobanana": {
       "type": "http",
-      "url": "https://gobanana.fun/api/mcp"
+      "url": "https://gobanana.fun/api/mcp?client=plugin"
     }
   }
 }

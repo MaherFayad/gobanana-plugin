@@ -1,13 +1,13 @@
-// gb-tools v21: the fetch tag.
+// gb-tools v26: the fetch tag.
 // gb-motion: an animation drawn by window.seek(t), rendered frame by frame, encoded, checked on the decoded MP4.
 //   node gb-motion.mjs <file.html> --size 1080x1920 --fps 30 --duration 6 --out <dir> [--kind logo|post|story|slide] [--loop] [--lockup lockup.png] [--reduced] [--fast] [--preview] [--css WxH]
 //   --fast: every 6th frame, fps printed (draft only). --preview: a short beat, no duration FAIL. --kind slide: no caption hold or blank first frame.
 //   Mark data-brand (text, or an outlined svg, path, img), data-caption, data-pause (a loop over 5 s needs it, WCAG 2.2.2).
 // Writes motion.mp4 (H.264 yuv420p, CRF 14), motion-share.mp4, motion.gif, poster.jpg (logo: the lockup, slide: built), strip.jpg, preview.html, motion.json, evidence/; no ffmpeg: frames/, frames.json.
-// Clears its own old outputs first (frames/ only if it holds only its frames).
+// Overwrites its outputs by name; deletes only the run folder it made in this run (motion.json lists this run's outputs).
 // Exit 0, 1 FAIL, 2 usage or no ffmpeg, 3 no browser. Ideas from oil-motion, cth9191/animate, apekshik/anymachine (MIT).
-import { guard } from './gb-guard.mjs';
-import { createRequire } from 'node:module'; import { execSync, spawnSync } from 'node:child_process'; import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { guard, outDefault, playwright } from './gb-guard.mjs';
+import { spawnSync } from 'node:child_process'; import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const LIMITS = { logo: [0.5, 3], post: [6, 15], story: [6, 15], brandBy: 2, lockup: 0.99, seam: 0.97, mae: 0.04, flashes: 3, flashArea: 341 * 256 / (1024 * 768), flat: 6 / 255, aw: 270 };
@@ -59,14 +59,11 @@ if(help || args.includes('-h')){ const L = readFileSync(fileURLToPath(import.met
 if(!file || !size || !css || !outA || !(D > 0 && D <= 60) || !(fps0 >= 1 && fps0 <= 60) || (kindA && !/^(logo|post|story|slide)$/.test(kindA))){ console.error('usage: the comment at the top of this file (--help prints it)'); process.exit(2); }
 const [W, H] = size, kind = kindA || (D <= 3 && !loop ? 'logo' : H / W > 1.6 ? 'story' : 'post'), fps = fast ? Math.max(1, Math.round(fps0 / 6)) : fps0, N = Math.max(2, Math.round(D * fps)), times = [...Array(N).keys()].map(i=>i * D / (loop ? N : N - 1));
 if(fast) console.log(`--fast: ${fps} fps, not ${fps0} (every 6th frame); a draft check, render without --fast to ship.`);
-const out = resolve(outA), run = join(out, `.gb-motion-run-${process.pid}-${Date.now().toString(36)}`), ls = d=>{ try { return readdirSync(join(out, d)); } catch { return []; } }, rm = (...p)=>rmSync(join(out, ...p), { recursive: true, force: true });
-for(const f of ls('')) if(/^(motion(-share)?\.(mp4|gif|json)|poster\.jpg|strip\.jpg|preview\.html|frames\.json|\.tmp\.mp4|\.gb-motion-run-.*)$/.test(f)) rm(f);
-for(const f of ls('evidence')) if(/^(s\d+|again-\d+|reduced-\d|lockup-frame|seam-last)\.png$/.test(f)) rm('evidence', f);
-if(ls('frames').every(f=>/^f\d{5}\.png$/.test(f))) rm('frames');
+const out = resolve(outA), run = join(out, `.gb-motion-run-${process.pid}-${Date.now().toString(36)}`);
 const fr = existsSync(join(out, 'frames')) ? join(run, 'frames') : join(out, 'frames'), ev = join(out, 'evidence'), raw = i=>join(fr, `f${String(i).padStart(5, '0')}.png`);
 mkdirSync(fr, { recursive: true }); mkdirSync(ev, { recursive: true });
-const FF = process.env.FFMPEG || 'ffmpeg', ff = a=>spawnSync(FF, ['-v', 'error', '-y', ...a], { encoding: 'utf8' }).status===0, hasFF = spawnSync(FF, ['-version']).status===0, req = createRequire(import.meta.url);
-const cannot = e=>{ console.error(`cannot render: ${String(e?.message || e).split('\n')[0]}`); process.exit(3); }; let pw; try { try { pw = req('playwright'); } catch { pw = createRequire(join(execSync('npm root -g').toString().trim(), '_'))('playwright'); } } catch(e){ cannot(e); }
+const FF = process.env.FFMPEG || 'ffmpeg', ff = a=>spawnSync(FF, ['-v', 'error', '-y', ...a], { encoding: 'utf8' }).status===0, hasFF = spawnSync(FF, ['-version']).status===0;
+const cannot = e=>{ console.error(`cannot render: ${String(e?.message || e).split('\n')[0]}`); process.exit(3); }; let pw; try { pw = playwright(); } catch(e){ cannot(e); }
 const browser = guard(await pw.chromium.launch().catch(cannot)), Fl = [], Wn = [], add = (l, id, msg)=>(l==='FAIL' ? Fl : Wn).push({ level: l, id, msg }), two = p=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
 const open = async rm=>{ const p = await browser.newPage({ viewport: { width: css[0], height: css[1] }, deviceScaleFactor: W / css[0], reducedMotion: rm ? 'reduce' : 'no-preference' }); await p.goto(pathToFileURL(resolve(file)).href, { waitUntil: 'load' });
 await p.evaluate(async ()=>{ await document.fonts.ready; await Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))); }); await p.waitForFunction(()=>typeof window.seek==='function', null, { timeout: 3000 }).catch(()=>{}); return p; };
@@ -128,7 +125,7 @@ console.log(`${N} frames at ${fps} fps, ${W}x${H}, ${D} s, ${kind}${loop ? ', lo
 for(const v of Object.values(outputs)) console.log(`wrote ${v}`); for(const l of limitations) console.log(`limitation: ${l}`);
 if(!hasFF) console.log(`No ffmpeg: ${N} frames in ${fr}, frames.json.`);
 if(fr.startsWith(run)) console.log(`${join(out, 'frames')} was already there, so this run's frames are in ${fr}.`);
-if(!fr.startsWith(run)) rmSync(run, { recursive: true, force: true }); else rmSync(dec, { recursive: true, force: true });
+if(!fr.startsWith(run)) rmSync(run, { recursive: true, force: true }); else rmSync(dec, { recursive: true, force: true }); // run is this run's own folder
 console.log('MOTION ' + JSON.stringify({ fails: summary.fails, warns: summary.warns, mp4: outputs['motion.mp4'] || null }));
 process.exit(!hasFF ? 2 : Fl.length ? 1 : 0);
 }

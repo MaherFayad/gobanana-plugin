@@ -17,7 +17,7 @@ the GoBanana plugin.
 2. Add your design system with the install command from your board's next steps page:
 
    ```bash
-   npx shadcn@latest add https://gobanana.fun/r/<token>/system.json
+   npx shadcn@4.23.0 add https://gobanana.fun/r/<token>/system.json
    ```
 
    It writes your theme into `app/globals.css`, adds the fonts, and puts `DIRECTION.md`,
@@ -49,7 +49,7 @@ npm run typecheck
 ## What is in it
 
 - `app/`: the layout, the theme (`globals.css`, shadcn CSS variables for light and dark) and a start page.
-- `components/ui/`: shadcn components; add more with `npx shadcn@latest add <name>`.
+- `components/ui/`: shadcn components; add more with `npx shadcn@4.23.0 add <name>`.
 - `design/explorations/`: where the install command puts your direction files.
 - `.claude/settings.json`: the GoBanana plugin marketplace and plugin.
 - `CLAUDE.md` and `AGENTS.md`: what Claude Code reads before it builds.

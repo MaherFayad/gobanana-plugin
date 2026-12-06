@@ -5,15 +5,22 @@ description: Build and arrange a GoBanana moodboard from references in the canva
 
 # GoBanana moodboard
 
-Plugin 0.9.15. Use GoBanana tools under any prefix; with none, ask the user to connect the GoBanana connector at claude.ai or run `/mcp`. Call ping once; if its minPlugin is above 0.9.15, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
+Plugin 0.9.18. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.9.18, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
 
-These hold even if get_playbook fails:
+Arrange kept references into a moodboard: one section per direction, art and UI never mixed.
 
-1. Show each reference's source link, every time.
-2. Never upload or re-host reference images; download one only to look at it locally while drafting.
-3. Never delete a canvas without the user's explicit yes.
-4. Relay quota and plan messages once, as they are. Never retry in a loop.
-5. Run the intake stop (read `design/gobanana/CONTEXT.md`, ask only what is missing) before `bend_brief`.
-6. Give the canvas web link; the ask goes last.
+## Always
 
-Call get_playbook with name `gobanana-moodboard` and plugin `0.9.15`, and follow it exactly; batch the playbooks it names in `more`.
+1. Show each reference's source link, as `[title](sourceUrl) (site)`. Never upload or re-host reference images; download one only to look at it locally while drafting.
+2. Never delete a canvas without the user's explicit yes, asked by its name. Relay a quota or plan message once, as it is. Never retry in a loop: a tool error is retried once, then named in one line.
+3. Run the intake stop (read `design/gobanana/CONTEXT.md`) before `bend_brief`; ask only what is missing, once, and never ask it again. In a subagent ask nothing (`context.assumed`).
+4. Plain words, short sentences, no em dashes. One language, English unless the user asked for another.
+5. Art direction and UI references are never mixed on a board. Give the canvas web link; the ask goes last.
+
+## Playbooks and scripts
+
+Your steps are in the playbooks bundled with this plugin, read from disk; nothing is fetched to follow.
+
+- **Playbooks:** `${CLAUDE_PLUGIN_ROOT}/playbooks`. "playbook `<folder>/<name>`" in any of them is the file `${CLAUDE_PLUGIN_ROOT}/playbooks/<folder>/<name>.md`. Read the ones a step names together, in one turn, whole.
+
+Read the bundled playbook `gobanana-moodboard` (`${CLAUDE_PLUGIN_ROOT}/playbooks/gobanana-moodboard.md`) and follow it.

@@ -1,8 +1,8 @@
-// gb-tools v21: the fetch tag.
+// gb-tools v26: the fetch tag.
 // gb-fidelity: a draft against its hero, pixels and the DOM only, no AI; the hero and refs are read in memory
-// hero-led (owner M): the look follows the hero; a near copy of any one reference FAILs
-import { guard } from './gb-guard.mjs';
-import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// hero-led (owner M): the hero sets the base; a near copy of any one reference FAILs
+import { guard, outDefault, playwright, settle } from './gb-guard.mjs';
+import { spawnSync } from 'node:child_process'; import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; import { createHash } from 'node:crypto';
 
 export const FAR = { layout: 0.5, palette: 15, type: 1.6, imagery: 0.5, density: 2 };
@@ -288,7 +288,7 @@ const i = y * W + x, c = Math.min(gh - 1, Math.floor(y * gh / H)) * gw + Math.mi
 lum[c] += lab.L[i]; edge[c] += e; cnt[c]++; if(!inPhoto(x, y)){ ink += e; inkN++; }
 }
 for(let c = 0; c < lum.length; c++){ lum[c] /= cnt[c] || 1; edge[c] /= cnt[c] || 1; }
-return { size: [W, H], grid: [gw, gh], lum, edge, ink: ink / (W * H), palette: palette(lab, W * H), photo: mask.share };
+return { size: [W, H], grid: [gw, gh], lum, edge, ink: ink / (W * H), palette: palette(lab, W * H), photo: mask.share, mask };
 }
 export function panels(img){ // ink repeating along an axis, or 1 to 3 inner gutters each way
 const k = Math.min(1, 200 / img.w), w = Math.max(1, Math.round(img.w * k)), h = Math.max(1, Math.round(img.h * k)), a = k < 1 ? resize(img, w, h) : img, g = (x, y)=>{ const i = (y * a.w + x) * 4; return 0.299 * a.d[i] + 0.587 * a.d[i + 1] + 0.114 * a.d[i + 2]; };
@@ -424,6 +424,14 @@ for(const s of sources){ const m = findBlock(h, a.w * s.c, a.h * s.c, s), q = m 
 }
 return hits;
 }
+// v23: a picture on a plain light ground (a product cut-out on white) is imagery too; its kind is said ('cut-out' or 'scene')
+export function pictureKind(img){ if(!img || img.w < 8 || img.h < 8) return null; const b = Math.max(1, Math.round(Math.min(img.w, img.h) * 0.04)); let n = 0, plain = 0, m = 0, ink = 0;
+for(let y = 0; y < img.h; y++) for(let x = 0; x < img.w; x++){ const i = (y * img.w + x) * 4, hi = Math.max(img.d[i], img.d[i + 1], img.d[i + 2]), lo = Math.min(img.d[i], img.d[i + 1], img.d[i + 2]), flat = lo >= 225 && hi - lo <= 18; if(x < b || y < b || x >= img.w - b || y >= img.h - b){ n++; plain += flat; } else { m++; ink += !flat; } }
+return plain / n >= 0.85 && ink / (m || 1) >= 0.08 ? 'cut-out' : 'scene'; }
+// v26: a picture's visible box counts whole when the pixels show photo in it
+export function boxPhoto({ cw, ch, m }, pics, W, img, min = 0.05){ const out = Uint8Array.from(m), k = img.h * W / img.w / ch;
+for(const [l, t, r, b] of pics){ const at = []; for(let y = 0; y < ch; y++) for(let x = 0; x < cw; x++){ const px = (x + 0.5) * W / cw, py = (y + 0.5) * k; if(px >= l && px < r && py >= t && py < b) at.push(y * cw + x); } const hit = at.filter(i=>m[i]).length; if(hit > 1 && hit >= at.length * min) for(const i of at) out[i] = 1; }
+return out.reduce((s, v)=>s + v, 0) / (cw * ch || 1); }
 export const imageryFar = (d, h)=>Math.max(d, h) >= 0.12 && Math.min(d, h) < Math.max(d, h) * FAR.imagery;
 export const COLOR = { grid: 4, close: 0.05 };
 export function hsvCells(img, frame = [img.w, img.h], g = COLOR.grid){
@@ -450,17 +458,17 @@ const clamp01 = x=>Math.max(0, Math.min(1, x));
 export const BAN = { near: 0.08 };
 export const unbanned = (pal, banned)=>{ const k = (pal || []).filter(c=>!banned.some(b=>dist(c.lab, b) < BAN.near)); return k.length ? k : pal || []; };
 export function drawnFrom(dp, allowed){ const s = dp.reduce((t, c)=>t + c.w, 0) || 1; return allowed.length ? dp.reduce((t, c)=>t + c.w * Math.min(...allowed.map(a=>dist(c.lab, a))), 0) / s * 100 : 0; }
-export function compare(d, h, { draftType = null, heroType = null, pixel = null, floorRaised = false, wordmark = false, typeClass = null, artboard = false, allowed = null, banned = [] } = {}){
+export function compare(d, h, { draftType = null, heroType = null, pixel = null, floorRaised = false, wordmark = false, typeClass = null, artboard = false, allowed = null, banned = [], sizeAdvice = null } = {}){
 const layout = Math.max(0, (ssim(d.lum, h.lum, 0.002) + ssim(d.edge, h.edge, 0.0005)) / 2, pixel == null ? 0 : (pixel - 50) / 50);
 const hp = unbanned(h.palette, banned), from = artboard && allowed ? [...hp.map(c=>c.lab), ...allowed] : null, paletteDE_ = from ? drawnFrom(d.palette, from) : paletteDE(d.palette, hp);
 const typeRatio_ = draftType && heroType ? draftType / heroType : null, typeSeen = typeRatio_ != null && (floorRaised || wordmark) && typeRatio_ < 1 ? 1 : typeRatio_, cls = typeClass?.ok;
 const top = Math.max(d.photo, h.photo), imageryGap = Math.abs(d.photo - h.photo);
 const densityRatio = (d.ink + 0.002) / (h.ink + 0.002);
 const byRatio = (v, lim)=>clamp01(1 - Math.abs(Math.log(v)) / (2 * Math.log(lim)));
-const scores = { layout: r2(clamp01(layout)), palette: r2(clamp01(1 - paletteDE_ / (2 * FAR.palette))), type: cls===false ? 0 : artboard ? (cls ? 1 : null) : typeSeen == null ? (cls ? 1 : null) : r2(byRatio(typeSeen, FAR.type)),
+const scores = { layout: r2(clamp01(layout)), palette: r2(clamp01(1 - paletteDE_ / (2 * FAR.palette))), type: cls===false ? 0 : artboard || sizeAdvice ? (cls ? 1 : null) : typeSeen == null ? (cls ? 1 : null) : r2(byRatio(typeSeen, FAR.type)),
 imagery: r2(clamp01(1 - imageryGap / (top >= 0.12 ? top : 0.24))), density: r2(byRatio(densityRatio, FAR.density)) };
-const far = [layout < FAR.layout && 'layout', paletteDE_ > FAR.palette && 'palette', (cls===false || (!artboard && ratioFar(typeSeen, FAR.type))) && 'type', imageryFar(d.photo, h.photo) && 'imagery', ratioFar(densityRatio, FAR.density) && 'density'].filter(Boolean);
-return { scores, far, raw: { layout: r2(layout), pixel, paletteDE: r2(paletteDE_), ...(from ? { paletteFrom: 'hero and tokens' } : {}), ...(hp!==h.palette && hp.length < h.palette.length ? { bannedLeftOut: h.palette.length - hp.length } : {}), typeRatio: r2(typeRatio_), ...(typeSeen!==typeRatio_ ? { [floorRaised ? 'typeFloorRaised' : 'typeWordmark']: true } : {}), ...(typeClass ? { typeClass } : {}), imageryDraft: r2(d.photo), imageryHero: r2(h.photo), densityRatio: r2(densityRatio) } };
+const far = [layout < FAR.layout && 'layout', paletteDE_ > FAR.palette && 'palette', (cls===false || (!artboard && !sizeAdvice && ratioFar(typeSeen, FAR.type))) && 'type', imageryFar(d.photo, h.photo) && 'imagery', ratioFar(densityRatio, FAR.density) && 'density'].filter(Boolean);
+return { scores, far, raw: { layout: r2(layout), pixel, paletteDE: r2(paletteDE_), ...(from ? { paletteFrom: 'hero and tokens' } : {}), ...(hp!==h.palette && hp.length < h.palette.length ? { bannedLeftOut: h.palette.length - hp.length } : {}), typeRatio: r2(typeRatio_), ...(typeSeen!==typeRatio_ ? { [floorRaised ? 'typeFloorRaised' : 'typeWordmark']: true } : {}), ...(typeClass ? { typeClass } : {}), ...(sizeAdvice ? { typeSizeAdvice: sizeAdvice } : {}), imageryDraft: r2(d.photo), imageryHero: r2(h.photo), densityRatio: r2(densityRatio) } };
 }
 export const NEAR = { structure: 70, pixel: 90, withStructure: 40, shift: 24 };
 // structure at the best shift of the draft (up to NEAR.shift px, 4px steps: the edge reach covers between), so a moved copy is still one
@@ -487,27 +495,31 @@ const adv = detail.advisory ?? (detail.wild ? ['layout'] : []), f = a=>(far.incl
 return [
 `${f('layout')}layout   ${sc('layout')} where light, dark and busy areas sit (similarity ${raw.layout}${raw.pixel != null ? `, pixel match ${raw.pixel}%` : ''}; far under ${FAR.layout})`,
 `${f('palette')}palette  ${sc('palette')} dominant colours (dE ${raw.paletteDE}; far over ${FAR.palette})`,
-scores.type == null && detail.artboard ? `ok  type     -     class not measured; size ratio draft ${dd.typeRatio ?? '-'} vs hero ${dh.typeRatio ?? '-'}${dd.figure ? `, the figure "${dd.figure}" not counted on either side` : ''}, said, never gated` : scores.type == null ? `ok  type     -     not measured: ${dh.typeRatio ? 'needs the page, not a screenshot' : 'pass --hero-type 56/16 or tokens with typeScale'}` : raw.typeRatio == null ? `${f('type')}type     ${sc('type')} ${cl}`
+raw.typeSizeAdvice && !detail.artboard ? `${scores.type == null ? 'ok  ' : f('type')}type     ${scores.type == null ? '-    ' : sc('type')} ${cl || 'class not measured (tokens with typeClass score it)'}; size ratio draft ${dd.typeRatio ?? '-'} vs hero ${dh.typeRatio ?? '-'}${raw.typeRatio != null ? ` (${raw.typeRatio}x)` : ''} is advice, never gated: ${raw.typeSizeAdvice}`
+: scores.type == null && detail.artboard ? `ok  type     -     class not measured; size ratio draft ${dd.typeRatio ?? '-'} vs hero ${dh.typeRatio ?? '-'}${dd.figure ? `, the figure "${dd.figure}" not counted on either side` : ''}, said, never gated` : scores.type == null ? `ok  type     -     not measured: ${dh.typeRatio ? 'needs the page, not a screenshot' : 'pass --hero-type 56/16 or tokens with typeScale'}` : raw.typeRatio == null ? `${f('type')}type     ${sc('type')} ${cl}`
 : detail.artboard ? `${f('type')}type     ${sc('type')} largest over body text px, draft ${dd.typeRatio} vs hero ${dh.typeRatio} (${dh.typeFrom || 'tokens'}): ${raw.typeFloorRaised || raw.typeWordmark ? `counted as 1x (${raw.typeFloorRaised ? 'the body was raised to the floor' : 'the title is a word'})` : `${raw.typeRatio}x`}${dd.figure ? `, the figure "${dd.figure}" not counted on either side` : ''}; the size ratio is said, never gated${tc ? `; ${cl}` : ''}`
 : `${f('type')}type     ${sc('type')} largest over body text px (draft ${dd.typeRatio} vs hero ${dh.typeRatio}, ${raw.typeRatio}x; far past ${FAR.type}x${raw.typeFloorRaised ? '; the body was raised to the floor at display size, so a smaller ratio is not counted' : ''}${raw.typeWordmark ? '; the title is a word, never held to the hero numeral\'s ratio' : ''})${tc ? `; ${cl}` : ''}`,
-`${f('imagery')}imagery  ${sc('imagery')} photo share of the ${detail.artboard ? 'artboard, flat vector and printed textures not counted' : 'first screen'} (draft ${raw.imageryDraft} vs hero ${raw.imageryHero}; far when one has photos and the other under half as much)`,
+`${f('imagery')}imagery  ${sc('imagery')} photo share of the ${detail.artboard ? 'artboard, flat vector and printed textures not counted' : 'first screen'} (draft ${raw.imageryDraft}${dd.imageryKind && dd.imageryKind!=='none' ? `, ${dd.imageryKind}` : ''} vs hero ${raw.imageryHero}; far when one has photos and the other under half as much)`,
 `${f('density')}density  ${sc('density')} edges outside photos (draft ${dd.ink} vs hero ${dh.ink}, ${raw.densityRatio}x; far past ${FAR.density}x)`,
 ];
 }
 
 function DOM(o = {}){
 const W = innerWidth, H = innerHeight, area = r=>Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0));
-const S = 24, cells = new Uint8Array(S * S), mark = r=>{ for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const x = (i + 0.5) * W / S, y = (j + 0.5) * H / S; if(x >= r.left && x < r.right && y >= r.top && y < r.bottom) cells[j * S + i] = 1; } };
+const S = 24, cells = new Uint8Array(S * S), pics = [], mark = r=>{ for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const x = (i + 0.5) * W / S, y = (j + 0.5) * H / S; if(x >= r.left && x < r.right && y >= r.top && y < r.bottom) cells[j * S + i] = 1; } };
+const seen = e=>{ let { left: l, top: t, right: r, bottom: d } = e.getBoundingClientRect(); for(let a = e.parentElement; a; a = a.parentElement){ const c = getComputedStyle(a); if(c.overflowX + c.overflowY==='visiblevisible') continue; const q = a.getBoundingClientRect(); l = Math.max(l, q.left); t = Math.max(t, q.top); r = Math.min(r, q.right); d = Math.min(d, q.bottom); } return { left: l, top: t, right: r, bottom: d }; }; // v26: clipped by its frames
 for(const e of document.body.querySelectorAll('*')){
 const cs = getComputedStyle(e); if(cs.visibility==='hidden' || +cs.opacity < 0.1) continue;
 const pic = e.matches('img,video,canvas') || (e.matches('svg') && e.querySelector('image')) || /url\(/.test(cs.backgroundImage); if(!pic) continue;
-const r = e.getBoundingClientRect(); if(area(r) > 64) mark(r);
+const r = seen(e); if(area(r) > 64){ mark(r); if(pics.length < 40) pics.push([r.left, r.top, r.right, r.bottom].map(Math.round)); }
 }
 const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), els = new Map(), rg = document.createRange();
 for(let n = tw.nextNode(); n; n = tw.nextNode()){ const t = n.nodeValue.trim(), el = n.parentElement; if(!t || !el || el.closest('script,style,noscript,[hidden],[inert],.sr-only,.visually-hidden')) continue; rg.selectNodeContents(n); const r = rg.getBoundingClientRect(); if(!area(r)) continue; const cs = getComputedStyle(el); let op = 1; for(let a = el; a; a = a.parentElement) op *= +getComputedStyle(a).opacity; if(cs.visibility==='hidden' || op < 0.1) continue; const p0 = els.get(el); els.set(el, { px: parseFloat(cs.fontSize), len: (p0?.len || 0) + t.length, t: (p0 ? p0.t + ' ' : '') + t, ff: cs.fontFamily, fw: +cs.fontWeight, label: cs.textTransform==='uppercase' || !!el.closest('h1,h2,h3,h4,h5,h6,button,label,[role=heading]'), fig: !!el.closest('[data-figure]') }); }
 for(const [el, e] of els) e.el = el;
 const NUM = /^[^\p{L}\d]{0,3}\d[\d.,:/]*\s*(%|[kKmMbBxX+]|bn|mn)?[^\p{L}\d]{0,2}$/u, T0 = [...els.values()], top = [...T0].sort((a, b)=>b.px - a.px)[0];
 let fr = top?.el; while(fr && fr.parentElement && fr.parentElement!==document.body && fr.parentElement.textContent.trim().length <= 12) fr = fr.parentElement;
+// v23: a figure or a must-keep as the largest text: its size is the product's
+const FIGU = /^[^\p{L}\d]{0,3}\d[\d.,:/'"\u2019\u201d\u2032\u2033]*\s*(?:%|\p{L}{1,4}\.?)?(?:\s*\/\s*\p{L}{1,4})?[^\p{L}\d]{0,2}$/u, largeFigure = !!top && FIGU.test((fr?.textContent || top.t).replace(/\s+/g, ' ').trim()), largeKeep = !!top?.el?.closest('[data-must-keep],[data-figure]');
 const figTop = o.ab && top && NUM.test((fr?.textContent || '').trim()) && !T0.some(e=>e.px===top.px && !fr.contains(e.el)) ? fr : null;
 const figs = o.ab ? T0.filter(e=>e.fig || (figTop && figTop.contains(e.el))) : [], T = T0.filter(e=>!figs.includes(e)), byLen = new Map(); for(const e of T) byLen.set(e.px, (byLen.get(e.px) || 0) + e.len);
 const body = [...byLen.entries()].filter(([px])=>px >= 12).sort((a, b)=>b[1] - a[1])[0]?.[0] ?? null, largest = T.reduce((m, e)=>Math.max(m, e.px), 0) || null;
@@ -518,18 +530,32 @@ const lab = (v.getAttribute('aria-label') || v.querySelector('title')?.textConte
 if(r.height > (lead?.px ?? 0) && (!outl || r.height > outl.px)) outl = { t: lab || 'wordmark', px: r.height, face: mk?.getAttribute('data-face') || null, fw: +(mk?.getAttribute('data-weight') || 0) || null, outlined: true }; }
 if(outl) lead = outl;
 const fg = figs.length ? big(figs) : stat;
-return { ...(figs.length ? { figure: (figTop?.textContent || figs[0].t).trim().slice(0, 40) } : {}), ...(fg ? { figureFace: { family: fg.ff, weight: fg.fw } } : {}), running, display: lead ? { text: lead.t.slice(0, 40), family: lead.ff ?? null, weight: lead.fw, ...(lead.outlined ? { outlined: true, face: lead.face } : {}) } : null, ar: /^ar/i.test(document.documentElement.lang), imageShare: cells.reduce((s, v)=>s + v, 0) / (S * S), bodyPx: body, largestPx: largest, typeRatio: body && largest ? largest / body : null, textPer100k: Math.round(T.length / (W * H) * 1e6) / 10 };
+return { largeFigure, largeKeep, ...(figs.length ? { figure: (figTop?.textContent || figs[0].t).trim().slice(0, 40) } : {}), ...(fg ? { figureFace: { family: fg.ff, weight: fg.fw } } : {}), running, display: lead ? { text: lead.t.slice(0, 40), family: lead.ff ?? null, weight: lead.fw, ...(lead.outlined ? { outlined: true, face: lead.face } : {}) } : null, ar: /^ar/i.test(document.documentElement.lang), imageShare: cells.reduce((s, v)=>s + v, 0) / (S * S), pics, view: W, bodyPx: body, largestPx: largest, typeRatio: body && largest ? largest / body : null, textPer100k: Math.round(T.length / (W * H) * 1e6) / 10 };
 }
+export const partWords = s=>String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>w.length > 1 && !/^(a|an|the|and|of|for|with|on|in|to|its|part|box|area|section|block)$/.test(w)).map(w=>(w.length > 5 && /(ing|ed)$/.test(w) ? w.replace(/(ing|ed)$/, '') : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w));
+// v23: a --refs part pairs by name: data-gb-part, data-part, then the words of a data-part, a convention, an aria-label or a caption
+export function partMatch(part, names){ const pw = globalThis.__gbWords || partWords, want = pw(part); if(!want.length) return null; let best = null;
+for(const n of names){ const have = new Set(pw(n.name)), hit = want.filter(w=>have.has(w)).length, score = hit / want.length; if(!hit || (score < 0.5 && hit < 2)) continue; if(!best || score > best.score || (score===best.score && (hit > best.hit || (hit===best.hit && n.rank > best.rank)))) best = { ...n, score, hit, of: want.length }; }
+return best; }
 function PART({ part, selector }){
-if(selector) return document.querySelector(selector) ? selector : null;
-const p = part.toLowerCase().trim(), slug = p.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), mark = e=>{ e.setAttribute('data-gb-part', slug); return `[data-gb-part="${slug}"]`; };
-for(const q of [`[data-part="${slug}" i]`, `[data-part="${p}" i]`, `[data-section="${slug}" i]`, `[data-section="${p}" i]`, `#${CSS.escape(slug)}`]){ const e = document.querySelector(q); if(e) return mark(e); }
+if(selector) return document.querySelector(selector) ? { sel: selector, how: 'the selector' } : null;
+const p = part.toLowerCase().trim(), slug = p.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), mark = (e, how)=>{ e.setAttribute('data-gb-part', slug); return { sel: `[data-gb-part="${slug}"]`, how }; };
+for(const [a, q] of [['data-gb-part', `[data-gb-part="${slug}" i]`], ['data-gb-part', `[data-gb-part="${p}" i]`], ['data-part', `[data-part="${slug}" i]`], ['data-part', `[data-part="${p}" i]`], ['data-section', `[data-section="${slug}" i]`], ['data-section', `[data-section="${p}" i]`], ['id', `#${CSS.escape(slug)}`]]){ const e = document.querySelector(q); if(e) return mark(e, `${a}="${e.getAttribute(a)}"`); }
 const land = { header: 'header,[role=banner]', nav: 'nav,[role=navigation]', footer: 'footer,[role=contentinfo]', main: 'main,[role=main]', sidebar: 'aside,[role=complementary]', aside: 'aside' }[slug];
-if(land && document.querySelector(land)) return mark(document.querySelector(land));
+if(land && document.querySelector(land)) return mark(document.querySelector(land), `the ${slug} landmark`);
+const seen = e=>{ const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width >= 8 && r.height >= 8 && cs.visibility!=='hidden' && cs.display!=='none'; };
+const block = e=>{ let b = e.parentElement; while(b && b!==document.body && b.getBoundingClientRect().height < 40) b = b.parentElement; return b && b!==document.body ? b : null; };
+const words = window.__gbWords, match = window.__gbMatch, names = [];
+for(const e of document.querySelectorAll('[data-gb-part],[data-part],[data-section]')) if(seen(e)) for(const a of ['data-gb-part', 'data-part', 'data-section']) if(e.hasAttribute(a)) names.push({ e, name: e.getAttribute(a), rank: 4, how: `${a}="${e.getAttribute(a)}"` });
+for(const e of document.querySelectorAll('[aria-label]')) if(seen(e)) names.push({ e, name: e.getAttribute('aria-label'), rank: 3, how: `aria-label "${e.getAttribute('aria-label').slice(0, 40)}"` });
+for(const [w, q] of [['emboss', '[data-emboss]'], ['foil', '[data-foil]'], ['wordmark', '[data-wordmark],[data-brand]'], ['logo', '[data-logo],[data-brand]'], ['lockup', '[data-brand]'], ['monogram', '[data-brand]'], ['brand', '[data-brand]'], ['mark', '[data-mark],[data-brand]'], ['favicon', '[data-favicon],[data-part="favicon"]']]){ const all = [...document.querySelectorAll(q)].filter(seen); if(!all.length) continue; let e = all[0]; while(e.parentElement && e.parentElement!==document.body && !all.every(x=>e.contains(x))) e = e.parentElement; names.push({ e, name: w, rank: 3.5, how: q.split(',').find(x=>all[0].matches(x)) + (all.length > 1 ? ` (the box holding all ${all.length})` : '') }); }
+for(const e of document.querySelectorAll('figcaption,caption,legend,label,h2,h3,h4,h5,h6,p,span,b,strong,small,div,dt')){ const t = [...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.nodeValue).join(' ').replace(/\s+/g, ' ').trim(); if(!t || t.length > 48 || !seen(e) || e.closest('button,a[href]')) continue; const b = e.matches('figcaption,caption,legend') ? e.parentElement : block(e); if(b) names.push({ e: b, name: t, rank: 1, how: `the caption "${t}"` }); }
+const best = match(p, names.map((n, i)=>({ i, name: n.name, rank: n.rank })));
+if(best) return mark(names[best.i].e, `${names[best.i].how}, ${best.hit} of ${best.of} words`);
 const boxes = [...document.querySelectorAll('section,article,header,footer,aside,nav,main,[role=region],[aria-label]')].filter(e=>e.getBoundingClientRect().height > 40);
-const hit = boxes.find(e=>(e.getAttribute('aria-label') || '').toLowerCase().includes(p)) || boxes.find(e=>(e.querySelector('h1,h2,h3')?.textContent || '').toLowerCase().includes(p));
-if(hit) return mark(hit);
-if(slug==='hero'){ const e = boxes.find(b=>b.getBoundingClientRect().top < 120 && b.tagName!=='HEADER' && b.tagName!=='NAV'); return e ? mark(e) : 'viewport'; }
+const hit = boxes.find(e=>(e.querySelector('h1,h2,h3')?.textContent || '').toLowerCase().includes(p));
+if(hit) return mark(hit, 'its heading');
+if(slug==='hero'){ const e = boxes.find(b=>b.getBoundingClientRect().top < 120 && b.tagName!=='HEADER' && b.tagName!=='NAV'); return e ? mark(e, 'the first section') : { sel: 'viewport', how: 'the first screen' }; }
 return null;
 }
 function COVERS({ sel }){
@@ -560,9 +586,9 @@ if(e.closest('svg') && e.localName!=='svg') continue; const cs = getComputedStyl
 const art = e.matches('img,canvas,video') || (e.localName==='svg' && !!e.querySelector('path,circle,rect,ellipse,polygon,polyline,line,image,use')) || /url\(/.test(cs.backgroundImage); if(!art) continue;
 const r = e.getBoundingClientRect(); let op = 1; for(let a = e; a && a!==document.documentElement; a = a.parentElement) op *= +getComputedStyle(a).opacity;
 if(r.width < min || r.height < min || cs.visibility==='hidden' || op < 0.1) continue;
-out.push({ e, sel: name(e), w: Math.round(r.width), h: Math.round(r.height) });
+out.push({ e, sel: name(e), w: Math.round(r.width), h: Math.round(r.height), pic: e.localName!=='svg', vis: Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / (innerWidth * innerHeight) });
 }
-return out.sort((a, b)=>b.w * b.h - a.w * a.h).slice(0, 24).map((a, i)=>{ a.e.setAttribute('data-gb-art', String(i)); return { i, sel: a.sel, w: a.w, h: a.h }; });
+return out.sort((a, b)=>b.w * b.h - a.w * a.h).slice(0, 24).map((a, i)=>{ a.e.setAttribute('data-gb-art', String(i)); return { i, sel: a.sel, w: a.w, h: a.h, pic: a.pic, vis: a.vis }; });
 }
 async function DECODE({ src, max }){
 const img = new Image(); img.src = src; await img.decode(); const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
@@ -645,12 +671,16 @@ return n.length && body ? Math.max(...n) / body : null;
 const sizeOf = s=>{ const m = /^(\d{3,4})x(\d{3,4})$/.exec(String(s).trim()); return m ? [+m[1], +m[2]] : null; };
 
 async function main(){
+// v23: --viewports 1440x900,390x844 runs each size in turn (its own --out <out>/<size>) and reports per size
+const vi = process.argv.indexOf('--viewports'); if(vi > 1){ const list = String(process.argv[vi + 1] || '').split(',').map(v=>v.trim()).filter(Boolean), rest = process.argv.slice(2).filter((_, i)=>i!==vi - 2 && i!==vi - 1), oi = rest.indexOf('--out'), base = resolve(oi < 0 ? outDefault('fidelity') : rest.splice(oi, 2)[1]);
+if(!list.length || list.some(v=>!sizeOf(v))){ console.error('--viewports takes sizes like 1440x900,390x844'); process.exit(2); } let code = 0;
+for(const v of list){ console.log(`== ${v}`); const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...rest.filter((x, i, a)=>x!=='--viewport' && a[i - 1]!=='--viewport'), '--viewport', v, '--out', join(base, v)], { stdio: 'inherit' }); code ||= r.status ?? 1; } process.exit(code); }
 const args = process.argv.slice(2), opt = n=>{ const i = args.indexOf('--' + n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = n=>{ const i = args.indexOf('--' + n); return i < 0 ? false : (args.splice(i, 1), true); };
-const heroArg = opt('hero'), heroTypeArg = opt('hero-type'), refsArg = opt('refs'), vpArg = opt('viewport'), tp = opt('tokens'), heroCropArg = opt('hero-crop'), draftImage = opt('draft-image'), asJson = flag('json'), diff = flag('diff'), color = flag('color'), noTrim = flag('no-trim'), abArg = opt('artboard'), dwArg = opt('display-width'), wild = flag('wild'), kindArg = opt('kind'), sheetArg = flag('sheet');
+const heroArg = opt('hero'), heroTypeArg = opt('hero-type'), refsArg = opt('refs'), vpArg = opt('viewport'), tp = opt('tokens'), heroCropArg = opt('hero-crop'), draftImage = opt('draft-image'), asJson = flag('json'), diff = flag('diff'), color = flag('color'), noTrim = flag('no-trim'), abArg = opt('artboard'), dwArg = opt('display-width'), wild = flag('wild'), kindArg = opt('kind'), sheetArg = flag('sheet'), keepLarge = flag('keep-large');
 const part = opt('part'), refArg = opt('ref'), refCropArg = opt('ref-crop'), rsArg = opt('ref-size'), selArg = opt('sel'), hero = part ? refArg : heroArg, cropArg = part ? refCropArg : heroCropArg ?? refCropArg;
 const slug = v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'part', cf = part || !heroCropArg && refCropArg ? '--ref-crop' : '--hero-crop';
-const out = join(resolve(opt('out') || join(process.env.TMPDIR || '/tmp', 'gb', 'fidelity')), part ? `part-${slug(part)}` : ''), target = args[0];
-const usage = why=>{ if(why) console.error(why); console.error('usage: node gb-fidelity.mjs <draft.html|url> --hero <image> [--diff] [--refs "part=url,part=sel:<css>|url"] [--tokens t.json] [--hero-type 56/16] [--hero-crop|--ref-crop x,y,w,h|none [--ref-size WxH]] [--artboard WxH [--display-width 368] [--kind logo] [--sheet]] [--wild]\n   or: node gb-fidelity.mjs <draft.html|url> --diff --part <name> --ref <image> [--ref-crop x,y,w,h] --sel "<css>"\n   or: --draft-image <png> in place of the page; all take [--viewport 390x844] [--no-trim] [--out dir] [--json]; the hero check and --diff take [--color]'); process.exit(2); };
+const out = join(resolve(opt('out') || outDefault('fidelity')), part ? `part-${slug(part)}` : ''), target = args[0];
+const usage = why=>{ if(why) console.error(why); console.error('usage: node gb-fidelity.mjs <draft.html|url> --hero <image> [--diff] [--refs "part=url,part=sel:<css>|url"] [--tokens t.json] [--hero-type 56/16] [--hero-crop|--ref-crop x,y,w,h|none [--ref-size WxH]] [--artboard WxH [--display-width 368] [--kind logo] [--sheet]] [--wild] [--keep-large] [--kind landing]\n   or: node gb-fidelity.mjs <draft.html|url> --diff --part <name> --ref <image> [--ref-crop x,y,w,h] --sel "<css>"\n   or: --draft-image <png> in place of the page; all take [--viewport 390x844] [--no-trim] [--out dir] [--json]; the hero check and --diff take [--color]'); process.exit(2); };
 if(!hero || (!target && !draftImage) || [heroArg, heroTypeArg, refsArg, vpArg, tp, heroCropArg, draftImage, part, refArg, refCropArg, rsArg, selArg, abArg, dwArg].some(v=>v===undefined || /^--/.test(v ?? ''))) usage();
 if((dwArg != null && (!abArg || !(+dwArg >= 100 && +dwArg <= 4000))) || (abArg && part != null)) usage('--display-width takes the px the artboard is shown at (368), with --artboard; --artboard never takes --part');
 const ab = sizeOf(abArg), abShow = ab ? (dwArg != null ? +dwArg : ab[0]===1080 ? 368 : ab[0]) : null;
@@ -658,9 +688,9 @@ if(part != null && color) usage('--color compares the whole first screen with th
 if(part != null && (!diff || !refArg || !selArg || !target || draftImage)) usage('--part needs --diff, --ref <image>, --sel "<css>" and the draft page');
 for(const [n, v] of [['viewport', vpArg], ['ref-size', rsArg], ['artboard', abArg]]) if(v && !sizeOf(v)) usage(`--${n} takes WIDTHxHEIGHT, for example 390x844 (got "${v}")`);
 const tokens = tp ? JSON.parse(readFileSync(tp, 'utf8')) : (()=>{ try { return target && !/^https?:/.test(target) ? JSON.parse(readFileSync(join(dirname(target.startsWith('file:') ? fileURLToPath(target.split('?')[0]) : resolve(target.split('?')[0])), 'tokens.json'), 'utf8')) : null; } catch { return null; } })();
-const refs = parseRefs(refsArg), t0 = Date.now(), req = createRequire(import.meta.url), gbDir = join(process.env.TMPDIR || '/tmp', 'gb');
-const cannot = e=>{ try { mkdirSync(gbDir, { recursive: true }); writeFileSync(join(gbDir, '.gb-norender'), `${new Date().toISOString()} ${String(e?.message || e).split('\n')[0]}\n`); } catch {} console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}`); process.exit(3); };
-let pw; try { try { pw = req('playwright'); } catch { pw = createRequire(join(execSync('npm root -g').toString().trim(), '_'))('playwright'); } } catch(e){ cannot(e); }
+const refs = parseRefs(refsArg), t0 = Date.now();
+const cannot = e=>{ console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}`); process.exit(3); };
+let pw; try { pw = playwright(); } catch(e){ cannot(e); }
 const browser = guard(await pw.chromium.launch().catch(cannot)), blank = await browser.newPage();
 const decode = async (src, max = 1600)=>{ const r = await blank.evaluate(DECODE, { src, max }); return { w: r.w, h: r.h, d: new Uint8ClampedArray(Buffer.from(r.b64, 'base64')), nw: r.nw, nh: r.nh }; };
 let heroSrc; try { heroSrc = await imageData(hero); } catch(e){ await browser.close(); console.log(`${part ? `Part ${part}: FAIL ref-unreadable` : 'FAIL hero-unreadable'}: ${String(e.message || e).split('\n')[0]}`); process.exit(0); }
@@ -679,7 +709,7 @@ mkdirSync(out, { recursive: true }); const natBox = heroCrop ? Object.fromEntrie
 writeFileSync(trimmedFile, Buffer.from(await blank.evaluate(CROPPNG, { src: heroSrc, box: natBox }), 'base64'));
 const cursors = noTrim ? [] : findCursors(heroImg.w > 1600 ? resize(heroImg, 1600, Math.round(heroImg.h * 1600 / heroImg.w)) : heroImg).map(c=>{ const q = (heroImg.w > 1600 ? heroImg.w / 1600 : 1) * heroNat; return { x: Math.round(c.x * q), y: Math.round(c.y * q), w: Math.round(c.w * q), h: Math.round(c.h * q) }; });
 const trimLine = `trimmed: ${trimmed}${cursors.map(c=>`; cursor at ${c.x},${c.y} (leave it out)`).join('')}. Look at ${trimmedFile} (${natBox ? `${natBox.w}x${natBox.h}` : `${heroImg.nw}x${heroImg.nh}`} px; local only, never upload it).`;
-const ar = heroImg.w / heroImg.h, natW = heroImg.w * heroNat, phone = cropWhy.startsWith('device') || (ar < 0.6 && !(natW >= 1000 && (ar < 0.42 || ar > 0.5)));
+const ar = heroImg.w / heroImg.h, natW = heroImg.w * heroNat, landing = kindArg==='landing' || tokens?.landing===true, phone = cropWhy.startsWith('device') || (!landing && ar < 0.6 && !(natW >= 1000 && (ar < 0.42 || ar > 0.5))); // v25: a landing page at 1440
 const tvs = (Array.isArray(tokens?.viewports) ? tokens.viewports : [tokens?.viewports]).flatMap(x=>String(x || '').split(',')).map(sizeOf).filter(Boolean).sort((a, b)=>a[0] - b[0]);
 const vp = ab ? ab : vpArg ? sizeOf(vpArg) : tvs.length ? (phone ? tvs[0] : tvs[tvs.length - 1]) : phone ? [390, 844] : [1440, 900];
 const shaped = ab && cropWhy!==cf && Math.abs(Math.log(heroImg.w / heroImg.h * ab[1] / ab[0])) > 0.22, sheet = shaped && (sheetArg || tokens?.heroRef?.sheet===true || panels(heroImg)), single = shaped && !sheet;
@@ -690,7 +720,7 @@ let dpr = Math.max(1, Math.min(3, Math.round(heroImg.w / vw))), shotSrc, covers 
 const open = async d=>{
 const dp = await browser.newPage({ viewport: { width: vw, height: vh }, deviceScaleFactor: d }), [fp, q] = target.split('?'), u = new URL(/^https?:|^file:/.test(target) ? target : pathToFileURL(resolve(fp)).href + (q ? '?' + q : '')); u.searchParams.set('shot', '1');
 try { await dp.goto(u.href, { waitUntil: 'load', timeout: 30000 }); await dp.waitForLoadState('networkidle', { timeout: 5000 }).catch(()=>{}); } catch(e){ await browser.close(); console.log(`${P}FAIL draft-unreadable: ${String(e.message || e).split('\n')[0]}`); process.exit(0); }
-await dp.evaluate(()=>document.fonts?.ready).catch(()=>{}); await dp.waitForTimeout(300); return dp;
+await settle(dp, 300); return dp;
 };
 if(draftImage) shotSrc = await imageData(draftImage);
 else if(part){
@@ -754,7 +784,7 @@ if(draftImage){ draftSrc = await imageData(draftImage); const full = await decod
 else {
 page = await browser.newPage({ viewport: { width: vp[0], height: vp[1] } }); const [fp, q] = target.split('?'), u = new URL(/^https?:|^file:/.test(target) ? target : pathToFileURL(resolve(fp)).href + (q ? '?' + q : '')); u.searchParams.set('shot', '1');
 try { await page.goto(u.href, { waitUntil: 'load', timeout: 30000 }); await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(()=>{}); } catch(e){ await browser.close(); console.log(`FAIL draft-unreadable: ${String(e.message || e).split('\n')[0]}`); process.exit(0); }
-await page.evaluate(()=>document.fonts?.ready).catch(()=>{}); await page.waitForTimeout(500);
+await settle(page, 500);
 const png = await page.screenshot({ type: 'png' }); draftSrc = 'data:image/png;base64,' + png.toString('base64'); draftImg = await decode(draftSrc, 4000); dom = await page.evaluate(DOM, { ab: !!ab }); hasTime = await page.evaluate(TIME);
 arts = await page.evaluate(ARTS, { min: COPY.min }).catch(()=>[]);
 for(const a of arts){ const shot = await page.locator(`[data-gb-art="${a.i}"]`).screenshot({ type: 'png', timeout: 5000 }).catch(()=>null); if(shot) a.img = await decode('data:image/png;base64,' + shot.toString('base64'), 4000); }
@@ -763,11 +793,15 @@ if(single){ const k = Math.min(draftImg.w / heroImg.w, draftImg.h / heroImg.h), 
 const shape = [vp[0], Math.round(vp[0] * heroImg.h / heroImg.w)], dh = Math.round(draftImg.w * shape[1] / shape[0]); if(draftImg.h > dh + 1) draftImg = crop(draftImg, 0, 0, draftImg.w, dh);
 const rawTs = ab ? tokens?.heroRef?.typeScale ?? tokens?.craft?.spec?.typeScaleRaw ?? /typeScale ([\d/.]+) becomes/.exec([tokens?.adjusted].flat().join(' '))?.[1] : null, ts = heroTypeArg ?? rawTs ?? tokens?.craft?.spec?.typeScale ?? tokens?.typeScale, heroFig = !!ab && (!!tokens?.typeClass?.figure || (!!dom?.figure && numeralHero(tokens, typeRatio(ts)))), heroType = typeRatio(ts, heroFig), draftType = dom?.typeRatio ?? null;
 const against = im=>(L=>nearRegions(L.img, draftImg, L.padded ? L.pad : null))(letterbox(im, draftImg.w, draftImg.h)), hRegs = ab ? against(heroFull) : nearRegions(resize(heroImg, draftImg.w, draftImg.h), draftImg), pixel = scoredMatch(hRegs);
-const floorRaised = !!ab && floorRaise(dom, abShow, ab[0]), lead = ab ? dom?.display : null, typeClass = ab ? typeClassOf(tokens?.typeClass, dom) : null;
+const sizeAdvice = ab ? null : keepLarge ? '--keep-large: the largest text is a must-keep' : dom?.largeKeep ? 'the largest text is marked data-must-keep' : dom?.largeFigure ? 'the largest text is a figure' : null;
+const floorRaised = !!ab && floorRaise(dom, abShow, ab[0]), lead = ab || sizeAdvice ? dom?.display : null, typeClass = ab || sizeAdvice ? typeClassOf(tokens?.typeClass, dom) : null;
 const wordmark = !!lead && (!!ab || numeralHero(tokens, heroType)) && /\p{L}{2}/u.test(lead.text) && !/\d/.test(lead.text), { allowed, banned } = lookColours(tokens);
-const fd = features(draftImg, shape, { flat: !!ab }), fh = features(heroImg, shape, { flat: !!ab }); if(ab && dom) fd.photo = Math.min(fd.photo, dom.imageShare);
-const { scores, far, raw } = compare(fd, fh, { draftType, heroType, pixel, floorRaised, wordmark, typeClass, artboard: !!ab, allowed, banned });
-const detail = { draft: { ...(dom?.figure ? { figure: dom.figure } : {}), imageShare: r2(fd.photo), domImageShare: dom ? r2(dom.imageShare) : null, typeRatio: r2(draftType), bodyPx: dom?.bodyPx ?? null, largestPx: dom?.largestPx ?? null, ink: r2(fd.ink * 1000), textPer100k: dom?.textPer100k ?? null, ground: fd.palette[0] ? hexOf(fd.palette[0].lab) : null },
+const fd = features(draftImg, shape, { flat: !!ab }), fh = features(heroImg, shape, { flat: !!ab }); if(ab && dom) fd.photo = Math.min(!single && dom.pics?.length ? boxPhoto(fd.mask, dom.pics, dom.view, draftImg) : fd.photo, dom.imageShare);
+for(const a of arts) if(a.pic && a.img) a.kind = pictureKind(a.img); const kinds = [...new Set(arts.filter(a=>a.kind && a.vis > 0.01).map(a=>a.kind))], cutShare = Math.min(1, arts.filter(a=>a.kind==='cut-out').reduce((t, a)=>t + a.vis, 0));
+if(!ab && cutShare > fd.photo) fd.photo = cutShare; // product shots on white count as pictures, not as empty ground
+const imageryKind = kinds.length===2 ? 'scenes and cut-outs' : kinds[0]==='cut-out' ? 'cut-outs on a plain ground' : kinds[0]==='scene' ? 'scenes' : 'none';
+const { scores, far, raw } = compare(fd, fh, { draftType, heroType, pixel, floorRaised, wordmark, typeClass, artboard: !!ab, allowed, banned, sizeAdvice });
+const detail = { draft: { imageryKind, ...(dom?.figure ? { figure: dom.figure } : {}), imageShare: r2(fd.photo), domImageShare: dom ? r2(dom.imageShare) : null, typeRatio: r2(draftType), bodyPx: dom?.bodyPx ?? null, largestPx: dom?.largestPx ?? null, ink: r2(fd.ink * 1000), textPer100k: dom?.textPer100k ?? null, ground: fd.palette[0] ? hexOf(fd.palette[0].lab) : null },
 hero: { imageShare: r2(fh.photo), typeRatio: r2(heroType), typeFrom: heroType ? (heroTypeArg ? '--hero-type' : rawTs ? 'the hero\'s own scale (before the floor raise)' : tokens?.craft?.spec?.typeScale ? 'tokens craft.spec.typeScale' : 'tokens typeScale') : null, ink: r2(fh.ink * 1000), ground: fh.palette[0] ? hexOf(fh.palette[0].lab) : null, size: [heroImg.w, heroImg.h], crop: heroCrop ? Object.fromEntries(Object.entries(heroCrop).map(([k, v])=>[k, Math.round(v * heroNat)])) : null, cut: heroCut, cropWhy, trimmed: trim, presentation: shown } };
 const pairs = [];
 for(const r of refs){
@@ -778,10 +812,11 @@ if(rc){ ref = crop(ref, rc.x * rk, rc.y * rk, rc.w * rk, rc.h * rk); row.refCrop
 row.img = ref; row.nat = nat;
 if(!page){ row.error = 'section pairs need the page, not --draft-image'; pairs.push(row); continue; }
 let ps = r.selector; if(!ps) try { ps = JSON.parse(readFileSync(join(out, `part-${slug(r.part)}`, 'diff.json'), 'utf8')).sel; } catch {} // the part run's element
-const sel = await page.evaluate(PART, { part: r.part, selector: ps || null }).catch(e=>{ row.why = String(e.message || e).split('\n')[0]; return null; });
+await page.evaluate(`window.__gbWords = ${partWords}; window.__gbMatch = ${partMatch};`).catch(()=>{});
+const got = await page.evaluate(PART, { part: r.part, selector: ps || null }).catch(e=>{ row.why = String(e.message || e).split('\n')[0]; return null; }), sel = got?.sel;
 let shot; if(sel==='viewport') shot = await page.screenshot({ type: 'png' }); else if(sel) shot = await page.locator(sel).first().screenshot({ type: 'png', timeout: 10000 }).catch(()=>null);
-if(!shot){ row.error = `no element for "${r.part}": run its part diff first, or pass ${r.part}=sel:<css>|<url>`; row.refSrc = src; pairs.push(row); continue; }
-row.found = sel; row.draftSrc = 'data:image/png;base64,' + shot.toString('base64'); row.refSrc = src;
+if(!shot){ row.error = `no element for "${r.part}": mark its box data-gb-part="${slug(r.part)}" (or data-part="${slug(r.part)}"), or pass ${r.part}=sel:<css>|<url>`; row.refSrc = src; pairs.push(row); continue; }
+row.found = sel; row.by = got.how; row.draftSrc = 'data:image/png;base64,' + shot.toString('base64'); row.refSrc = src;
 const di = await decode(row.draftSrc, 4000), shape = [di.w, di.h]; const c = compare(features(di, shape), features(resize(ref, Math.round(ref.h * shape[0] / shape[1]) || 1, ref.h), shape)); row.scores = c.scores; row.raw = c.raw;
 } catch(e){ row.error = String(e.message || e).split('\n')[0]; }
 pairs.push(row);
@@ -794,6 +829,7 @@ for(const n of nears.filter(q=>q.near)) fails.push(`FAIL near-copy: the draft is
 const copied = copiedArt(arts, [{ ref: 'hero', img: heroFull, c: ab ? Math.min(heroFull.w / vp[0], heroFull.h / vp[1]) : heroFull.w / vp[0], nat: heroNat }, ...pairs.filter(x=>x.img).map(x=>({ ref: x.part, img: x.img, c: x.img.w / vp[0], nat: x.nat }))]);
 for(const c of copied) fails.push(`FAIL copied-art: ${c.sel} matches ${c.ref==='hero' ? 'the hero' : `the ref "${c.ref}"`} at ${c.at[0]},${c.at[1]}; draw or pick the product's own`);
 const lines = axisLines(scores, far, raw, { ...detail, wild, advisory, artboard: !!ab }), cd = color ? colorDelta(heroImg, draftImg) : null, warns = !ab && vp[0] <= 500 && hasTime===false && statusBarRow(heroImg, heroImg.w / vp[0]) ? [NO_BAR] : [];
+if(!ab && fh.photo >= 0.3 && imageryKind==='cut-outs on a plain ground') warns.push(`WARN imagery-kind: the hero's pictures are scenes (${r2(fh.photo)} of the first screen) and the draft shows only cut-outs on a plain ground; put one product in its place (a scene photo) if the hero leads with one`);
 const H0 = Math.min(900, vp[1]), sheetRows = [{ a: { src: draftSrc, crop: draftImage ? { x: 0, y: 0, w: draftImg.w, h: draftImg.h } : null }, b: { src: heroSrc, crop: heroCrop && { x: heroCrop.x * heroNat, y: heroCrop.y * heroNat, w: heroCrop.w * heroNat, h: heroCrop.h * heroNat } }, h: H0, labelA: `draft ${vp[0]}x${vp[1]}, ${ab ? 'whole artboard' : 'first screen'}`, labelB: ab ? 'hero, whole' : 'hero' }];
 for(const p of pairs.filter(x=>x.refSrc)) sheetRows.push({ a: { src: p.draftSrc }, b: { src: p.refSrc, crop: p.refCrop }, h: 520, labelA: `draft: ${p.part}`, labelB: `ref: ${p.part}${p.scores ? `  layout ${p.scores.layout}, palette ${p.scores.palette}` : ''}`, missing: p.error });
 mkdirSync(out, { recursive: true });
@@ -809,7 +845,7 @@ if(abLine) console.log(abLine);
 console.log(ab ? `Draft artboard at ${vp[0]}x${vp[1]} against the whole hero (${cropWhy}):` : `Draft first screen at ${vp[0]}x${vp[1]} against the hero (${cropWhy}):`);
 for(const l of lines) console.log(l);
 if(cd) for(const l of colorLines(cd)) console.log(l);
-for(const p of pairs) console.log(p.error ? `pair ${p.part}: ${p.error}` : `pair ${p.part}: layout ${p.scores.layout}, palette ${p.scores.palette}, imagery ${p.scores.imagery} (${p.found})`);
+for(const p of pairs) console.log(p.error ? `pair ${p.part}: ${p.error}` : `pair ${p.part}: layout ${p.scores.layout}, palette ${p.scores.palette}, imagery ${p.scores.imagery} (${p.found}, paired by ${p.by})`);
 if(lead?.outlined && !lead.face) console.log(`type class: the outlined wordmark "${lead.text}" leads, face unread; add data-face="serif" (or sans, mono, script) to the svg`);
 for(const n of nears) console.log(`near copy: ${n.ref} pixel ${n.pixel}%, structure ${n.structure ?? '-'}${n.near ? ' (a copy)' : ' (not a copy)'}`);
 for(const a of advisory) console.log(`WARN ${a}-far: ${a} ${scores[a]}; ${a==='layout' && wild ? 'a wild card (--wild)' : a==='layout' ? 'hero-led: the layout is composed from the hero and the keeps' : a==='palette' && palAdv ? palAdv : 'an artboard is no single screen'}: advice, not a FAIL${a==='layout' && !wild ? '' : '; say why in the reply'}`);

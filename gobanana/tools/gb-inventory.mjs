@@ -1,9 +1,9 @@
-// gb-tools v21: the fetch tag.
+// gb-tools v26: the fetch tag.
 // gb-inventory: the colours, sizes, spacings and radii a live page uses, near duplicates, and a tidy set. No AI.
 //   node gb-inventory.mjs <url|file.html> [more] [--viewport 390x844] [--out dir] [--json]
 //   Writes <out>/inventory.json and inventory.md. Exit 0 done, 1 a page failed, 2 usage, 3 cannot render.
-import { guard } from './gb-guard.mjs';
-import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { guard, outDefault, playwright, settle } from './gb-guard.mjs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export function oklab(r, g, b){
@@ -164,10 +164,9 @@ const flag = n=>{ const i = args.indexOf('--' + n); return i < 0 ? false : (args
 const given = { viewport: opt('viewport'), out: opt('out') }, asJson = flag('json'), targets = args;
 if(!targets.length || Object.values(given).some(v=>v===undefined || /^--/.test(v ?? '')) || targets.some(t=>t.startsWith('--'))) usage();
 const vp = String(given.viewport || '390x844').split('x').map(Number); if(!(vp.length===2 && vp[0] > 0 && vp[1] > 0)) usage();
-const gbDir = join(process.env.TMPDIR || '/tmp', 'gb'), noRender = join(gbDir, '.gb-norender'), out = resolve(given.out || join(gbDir, 'inventory'));
-const cannot = e=>{ try { mkdirSync(gbDir, { recursive: true }); writeFileSync(noRender, `${new Date().toISOString()} ${String(e?.message || e).split('\n')[0]}\n`); } catch {} console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}\nMarked ${noRender}.`); process.exit(3); };
-const req = createRequire(import.meta.url);
-let pw; try { try { pw = req('playwright'); } catch { pw = createRequire(join(execSync('npm root -g').toString().trim(), '_'))('playwright'); } } catch(e){ cannot(e); }
+const out = resolve(given.out || outDefault('inventory'));
+const cannot = e=>{ console.error(`This machine cannot render: ${String(e?.message || e).split('\n')[0]}`); process.exit(3); };
+let pw; try { pw = playwright(); } catch(e){ cannot(e); }
 const browser = guard(await pw.chromium.launch().catch(cannot)), pages = [], tallies = [], failed = [];
 for(const t of targets){
 const [p, q] = t.split('?'), u = new URL(/^https?:|^file:/.test(p) ? t : pathToFileURL(resolve(p)).href + (q ? '?' + q : '')), name = basename(u.pathname) || u.hostname;
@@ -175,7 +174,7 @@ if(u.protocol==='file:' && !existsSync(fileURLToPath(u))){ failed.push(t); conso
 const page = await browser.newPage({ viewport: { width: vp[0], height: vp[1] } });
 try {
 const r = await page.goto(u.href, { waitUntil: 'load' }); if(/^https?:$/.test(u.protocol) && (!r || !r.ok())) throw new Error(`HTTP ${r ? r.status() : 'no response'}`);
-await page.evaluate(()=>document.fonts?.ready).catch(()=>{}); await page.waitForTimeout(400);
+await settle(page, 400);
 const tally = await page.evaluate(COLLECT); tallies.push(tally); pages.push({ name, input: t, ...analyse(tally) });
 } catch(e){ failed.push(t); console.error(`FAIL ${t}: ${String(e.message || e).split('\n')[0]}`); } finally { await page.close(); }
 }
