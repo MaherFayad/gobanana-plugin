@@ -8,7 +8,7 @@ Ask your agent to "go wild" on a page. GoBanana bends the brief into unexpected 
 
 The plugin connects your agent to the GoBanana MCP server and adds 13 skills, 5 subagents and the GoBanana playbooks they follow. Each skill holds its safety rules and reads its steps from the playbooks bundled in `playbooks/` (the intake, the order of the GoBanana tools to call, the craft rules, the check commands); the server's tools return data (references, boards, briefs, exports) and short hints. The plugin has no hooks and fetches no instructions at run time. A new release of the plugin brings new playbooks.
 
-> Status: v0.9.20, beta. The server runs at `https://gobanana.fun`.
+> Status: v0.9.23, beta. The server runs at `https://gobanana.fun`.
 
 ## Install
 

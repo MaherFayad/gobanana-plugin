@@ -24,7 +24,7 @@ node "<T>/gb-fidelity.mjs" <F> --hero <hero> --color --refs "<part>=<imageUrl>,.
 
 ## 2. Look, then read the numbers
 
-In one turn, open `fidelity.jpg` and the `view-*` and `full-*` shots (in `<O>/<slug>/`: the paths gb-shoot prints) beside the hero, then read the output. A `--color` verdict greyer or louder than the hero: fix its source first (palette token, overlay, opacity), then repaint. Contrast of a pair the script could not reach:
+In one turn, open `fidelity.jpg` and the `view-*` and `full-*` shots (in `<O>/<slug>/`: the paths gb-shoot prints) beside the hero, then read the output. Contrast of a pair the script could not reach:
 
 ```bash
 node -e 'const L=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};const[a,b]=process.argv.slice(1).map(L).sort((m,n)=>n-m);console.log(((a+.05)/(b+.05)).toFixed(2))' '#1A1C2E' '#F4F1EA'

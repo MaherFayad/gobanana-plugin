@@ -4,7 +4,7 @@ Reference, load on demand: read with `gobanana-draft/static` for a `social_post`
 
 ## 1. One message
 
-Write the post's one message in one sentence before layout. The headline carries it and the brand's promise (Ogilvy). Three levels at most: headline 90 to 130px (larger when the hero's headline is: the hero's ratio wins), body, CTA. One hero subject; no borders, collages or fake composites (Google ads policy).
+Write the post's one message in one sentence before layout. The headline carries it and the brand's promise (Ogilvy). Three levels at most: headline 90 to 130px (larger when the hero's headline is: the hero's ratio wins), body, CTA. One hero subject and one keep region at most, both in the hero's treatment; no borders, collages or fake composites (Google ads policy).
 
 ## 2. The first frame
 

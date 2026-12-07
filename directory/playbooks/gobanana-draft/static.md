@@ -17,12 +17,13 @@ Files: `drafts/<slug>/<n>-<name>.html`. A rough is the first artboard only. The 
 
 ## Step 1: take the hero's language, never its work
 
-See the hero and the keeps (`get_snapshot`, `detail: true`). The hero sets the palette, type class and composition logic; each keep adds the part its `steal:` note names in its own treatment; the brief's message places them. Never a near copy of any reference; never its letterforms, marks, copy or pictures; for a logo, never its mark. A hero sheet of several slides or a mockup: take one panel's logic, never the sheet's layout (a logo: its sheet layout too).
+See the hero and the keeps (`get_snapshot`, `detail: true`). The hero sets its palette, type, scale, spacing, density, texture, crop and image treatment, matched from the image at full size, and the composition logic; the keeps lend one part each in the hero's treatment, the part its `steal:` note names (one keep region per post artboard at most); the brief's message places them. Never a near copy of any reference; never its letterforms, marks, copy or pictures; for a logo, never its mark. A hero sheet of several slides or a mockup: take one panel's logic, never the sheet's layout (a logo: its sheet layout too).
 
 ## Step 2: make the product's own
 
 - Marks, symbols and icons: your own inline SVG with `role="img"` and an `aria-label`; the wordmark starts from a named open face (a logo: drawn).
 - **Two scripts:** when the brief or a must-keep names two (an Arabic and Latin wordmark), both are expected. Load an Arabic face (IBM Plex Sans Arabic, or the hero's class) in every weight you set, and put `lang` and `dir` on each span: `<span lang="ar" dir="rtl">`.
+- Pictures: playbook `gobanana-draft/pictures`, in the hero's kind; never flat shapes for a photo.
 - Motion comes after the placed still, offered once: playbook `gobanana-draft/motion-render`.
 
 ## The floor on an artboard

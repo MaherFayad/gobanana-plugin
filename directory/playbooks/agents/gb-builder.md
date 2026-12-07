@@ -15,7 +15,7 @@ You inherit the session's tools. The GoBanana server's tools may carry any prefi
 ## Build
 
 - **Rough screen:** playbook `gobanana-explore/rough-screens`: the two steps of core, quickly, first screen only, no checks. Return its path and screenshot path.
-- **Draft screen:** core, step by step (a static kind: playbook `gobanana-draft/static`): compose it with the hero leading (section 2): the hero's base, each keep owning a region, the layout from the brief, never a near copy of any reference or its source chrome; apply the business (section 3), measure once with its one look and fix pass and the floor pass (section 5). Return.
+- **Draft screen:** core, step by step (a static kind: playbook `gobanana-draft/static`): compose it with the hero leading (section 2): the hero's base, each keep lending one part in the hero's treatment, the layout from the brief, never a near copy of any reference or its source chrome; apply the business (section 3), measure once with its one look and fix pass and the floor pass (section 5). Return.
 - **Finished pieces:** build to section 11 of the build rules and core sections 3 and 4, then measure once.
 
 ## Return

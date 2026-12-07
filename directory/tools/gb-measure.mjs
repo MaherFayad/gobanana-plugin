@@ -1,4 +1,4 @@
-// gb-tools v26: the fetch tag.
+// gb-tools v27: the fetch tag.
 // gb-measure: a draft's accessibility floor and content honesty at the brief's viewports, FAIL and WARN.
 //   node gb-measure.mjs <file.html|url> [--lint] [--data worst] [--tokens t.json] [--languages en] [--out dir] [--viewport 390x844] [--states a,b] [--taste-allows id] [--landing] [--subject words|none] [--json]
 //   [--artboard 1920x1080 [--display-width 368] [--safe feed|story|none] [--ad]]: a static artboard; --set <dir>...: a brand set against its tokens
@@ -136,7 +136,7 @@ const blurred = shown.filter(e=>e.text.length>=2&&e.op>=0.1&&blurOf(e.el));
 if(blurred.length) add('FAIL', 'blurred-text', `${blurred.length} text block(s) sit under a blur filter: ${blurred.slice(0, 3).map(e=>'"'+clip(e.text)+'"').join(', ')}; never blur text: show it sharp, or hide it (and say what is hidden in words)`);
 const low = [], ground = [], pc = peOn(); let unmeasured = 0;
 const PY = scrollY, PX = scrollX, picBg = el=>{ for(let a = el; a&&a!==html; a = a.parentElement) if(/url\(/.test(gcs(a).backgroundImage)) return true; return false; };
-const underText = e=>{ // v23: what is painted under the text when a layer that is no ancestor (a .band, .lip or photo sibling) sits between it and the ancestor ground
+const underText = e=>{ // v23: the layer painted under the text
 const covers = (k, r)=>{ const b = bcr(k); return min(b.bottom, r.bottom)-max(b.top, r.top)>=0.6*r.height&&min(b.right, r.right)-max(b.left, r.left)>=0.6*min(r.width, b.width||1e9); }; // a stroke or a dot through the glyphs is text-overlap, not the ground
 const pin = pinned(e.el), cols = []; let other = false, pic = false, flat = true, seen = 0, hid = 0;
 for(const r of e.rects.filter((r, i, a)=>i % ceil(a.length/4)===0)){ let x = r.left < W&&r.right > 0?(max(r.left, 0)+min(r.right, W))/2:(r.left+r.right)/2, y = (r.top+r.bottom)/2; // the part on screen when it runs off the side
@@ -150,10 +150,11 @@ const cutOf = el=>el.closest('[data-cut]')&&!el.closest('figcaption,caption,[dat
 for(const e of shown){
 if(AB&&e.el.closest('[data-emboss],[data-foil]')){ exempt.push(`"${clip(e.text)}" (${e.el.closest('[data-emboss]')?'emboss':'foil'})`); continue; }
 if(cutOf(e.el)){ exempt.push(`"${clip(e.text)}" (cut)`); continue; } // a culled idea's own drawing, faded on purpose; its caption is still read
-const svgT = isSv(e.el), paint = svgT?e.cs.fill:e.cs.webkitTextFillColor||e.cs.color, fg = /^(rgb|#|hsl|color\(|lab|lch|oklab|oklch)/.test(paint)?rgba(paint):null;
+const svgT = isSv(e.el), paint = svgT?e.cs.fill:e.cs.webkitTextFillColor||e.cs.color, isCol = v=>/^(rgb|#|hsl|color\(|lab|lch|oklab|oklch)/.test(v||''); let fg = isCol(paint)?rgba(paint):null;
 if(fg) fg[3] *= e.op*(svgT?+e.cs.fillOpacity:1);
+{ const sp = svgT?e.cs.stroke:e.cs.webkitTextStrokeColor, sw = parseFloat(svgT?e.cs.strokeWidth:e.cs.webkitTextStrokeWidth)||0; if((!fg||fg[3] < 0.05)&&sw > 0&&isCol(sp)){ fg = rgba(sp); fg[3] *= e.op*(svgT?+e.cs.strokeOpacity||1:1); } }
 const halo = svgT&&/^stroke/.test(e.cs.paintOrder)&&e.cs.stroke!=='none'&&PF(e.cs.strokeWidth)*scaleOf(e.el)>=3?rgba(e.cs.stroke):null; // a knock-out halo is the text's ground
-const own = !halo&&!AB&&!svgT?underText(e):null; if(own?.under) continue; // under an opaque layer at every point it is not read (covered-content judges that)
+const own = !halo&&!AB&&!svgT?underText(e):null; if(own?.under) continue; // covered-content judges text under an opaque layer
 const anc = !own?.other&&!svgT&&(b=>b&&[b])(bgOf(e.el)), pic = !!own?.pic||(!own?.other&&!AB&&picBg(e.el));
 const bgs = halo&&halo[3] > 0.95?[halo]:AB?bgAt(e):svgT?null:own?.other?(own.cols.length?own.cols:null):anc||null, bg = bgs?.[0], w = +e.cs.fontWeight, need = e.size*k>=24||(e.size*k>=18.66&&w>=700)?3:4.5;
 if(!bg||!fg||fg[3] < 0.05){ const c = clipOf(e.el), rs = e.rects.map(r=>[max(r.left, c.left, 0), max(r.top, c.top, 0), min(r.right, c.right, W), min(r.bottom, c.bottom, H)]).filter(([l, t, r2, b])=>r2-l>=2&&b-t>=2); if(!fg||fg[3] < 0.05||e.rects.some(r=>r.top>=H)) unmeasured++; else if(rs.length&&!(h=>h&&pinned(h)&&!pinned(h).contains(e.el))(D.elementFromPoint((rs[0][0]+rs[0][2])/2, (rs[0][1]+rs[0][3])/2))) ground.push({ text: clip(e.text), fg, need, pic, rects: rs.map(([l, t, r2, b])=>[l, t, r2-l, b-t].map(Math.round)) }); continue; }
@@ -164,7 +165,7 @@ if(low.length) add('FAIL', 'contrast', `${low.length} text block(s) under AA: ${
 if(unmeasured) add('WARN', 'contrast-unmeasured', `${unmeasured} text block(s) on an image or gradient could not be sampled (below the first screen, or a gradient fill): check them by eye at the darkest and lightest point; body text belongs on a solid or glass panel`);
 const ctl = [...qda('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=tab],[role=switch],[role=checkbox],[tabindex]:not([tabindex="-1"])')].filter(vis).filter(e=>!e.closest('.gb-switch')&&!srOnly(e)).filter(e=>!(e.tagName==='A'&&gcs(e).display==='inline'&&e.closest('p,li')));
 const hitBox = e=>{ const r = bcr(e), lab = e.closest('label')||(e.id&&D.querySelector(`label[for="${CSS.escape(e.id)}"]`)); if(!lab) return r; const q = bcr(lab); return { width: max(r.width, q.width), height: max(r.height, q.height) }; };
-const need = mobile?44:24, small = AB?[]:ctl.filter(e=>{ const r = hitBox(e); return gcs(e).pointerEvents!=='none'&&(round(r.width) < need||round(r.height) < need); }); // v23: 24 passes (WCAG 2.5.8), judged at the px it prints
+const need = mobile?44:24, small = AB?[]:ctl.filter(e=>{ const r = hitBox(e); return gcs(e).pointerEvents!=='none'&&(round(r.width) < need||round(r.height) < need); }); // v23: WCAG 2.5.8
 if(small.length) add('FAIL', 'target-size', `${small.length} control(s) under ${need}x${need}px${mobile?' on the phone (tap targets are 44px)':''}: ${small.slice(0, 3).map(e=>{ const r = hitBox(e); return sel(e)+' '+round(r.width)+'x'+round(r.height); }).join(', ')}`);
 const noAlt = [...qda('img:not([alt]),[role=img]:not([aria-label]):not([aria-labelledby]),svg[role=img]:not([aria-label]):not([aria-labelledby])')].filter(e=>!e.closest('.gb-switch,[aria-hidden="true"]')&&vis(e)&&!(isSv(e)&&e.querySelector(':scope > title')?.textContent.trim()));
 if(noAlt.length) add('FAIL', 'alt-missing', `${noAlt.length} image(s) with no alt text: ${noAlt.slice(0, 3).map(sel).join(', ')}; describe what it shows in alt, or alt="" when it is decoration`);
@@ -234,10 +235,10 @@ const pe = peOn();
 const jobs = [], X0 = scrollX, Y0 = scrollY, solidHit = (k, x, y)=>{ if(isGeo(k)){ const cs = gcs(k), c = k.getScreenCTM()?.inverse(), p = c&&new DOMPoint(x, y).matrixTransform(c); return !!p&&['fill', 'stroke'].some(f=>cs[f]!=='none'&&cs[f+'Opacity']*opac(k) > 0.9&&k[f==='fill'?'isPointInFill':'isPointInStroke'](p)); } if(isSv(k)) return false; const cs = gcs(k); return k.matches('img,video,canvas,iframe')||bga(cs)>=0.6||cs.backdropFilter!=='none'||(cs.backgroundImage!=='none'&&!/transparent|rgba\([^)]*,\s*0\)/.test(cs.backgroundImage)); };
 const paints = (k, x, y)=>{ if(isGeo(k)){ const m = k.getScreenCTM(); return ink(k, 'fill')>=0.25&&!!m&&k.isPointInFill(new DOMPoint(x, y).matrixTransform(m.inverse())); } if(opac(k) < 0.25) return false; if(k.matches('image,img,video,canvas,iframe')) return true; if(isSv(k)) return false; const cs = gcs(k), r = bcr(k); if(bga(cs)*opac(k) > 0.3||(cs.backgroundImage!=='none'&&!/transparent|rgba\([^)]*,\s*0\)/.test(cs.backgroundImage))) return true; return [['Top', y-r.top], ['Bottom', r.bottom-y], ['Left', x-r.left], ['Right', r.right-x]].some(([sd, d])=>{ const bw = PF(cs['border'+sd+'Width']); return bw > 0&&d<=bw&&rgba(cs['border'+sd+'Color'])[3] > 0.3; }); };
 const hair = k=>!!AB&&!txtOf(k).trim()&&(min(bcr(k).width, bcr(k).height)<=2||(isGeo(k)&&(k.matches('line,polyline')||ink(k, 'fill') < 0.25)&&PF(gcs(k).strokeWidth)*scaleOf(k)<=2));
-const kin = (A, k)=>!k||hair(k)||ownShape(A.e.el, k)||veil.some(v=>v.contains(k))||k===A.e.el||k.contains(A.e.el)||A.e.el.contains(k)||pinned(k)!==A.pin||k.closest('.gb-switch')||opac(k) < 0.1||(mv=>mv&&!mv.contains(k))(moving(A.e.el, true));
+const kin = (A, k)=>!k||hair(k)||[k, A.e.el].some(x=>x.closest?.('[data-bleed]'))||ownShape(A.e.el, k)||veil.some(v=>v.contains(k))||k===A.e.el||k.contains(A.e.el)||A.e.el.contains(k)||pinned(k)!==A.pin||k.closest('.gb-switch')||opac(k) < 0.1||(mv=>mv&&!mv.contains(k))(moving(A.e.el, true));
 const label = k=>`a ${k.localName}${cls(k).trim()?'.'+cls(k).trim().split(/\s+/)[0]:''}`, hits = new Map(), hit = (A, k)=>{ const key = `"${clip(A.e.text)}" and ${label(k)}`; hits.set(key, (hits.get(key)||0)+1); };
 if(AB){ const pics = [...qsa('svg,img,div,span,i,b')].filter(m=>{ const r = bcr(m), cs = gcs(m), a = r.width*r.height; return a>=64&&a<=W*H/4&&!hair(m)&&opac(m)>=0.25&&!m.closest('.gb-switch,[data-viz]')&&(m.matches('svg:not(svg svg),img')||(!m.children.length&&!m.textContent.trim()&&(bga(cs) > 0.5||cs.backgroundImage!=='none'))); });
-for(const A of lay) for(const m of pics){ if(m.contains(A.e.el)||A.e.el.contains(m)||ownShape(A.e.el, m)||pinned(m)!==A.pin) continue; const k = box(bcr(m)), hs = [];
+for(const A of lay) for(const m of pics){ if(m.closest('[data-bleed]')||A.e.el.closest('[data-bleed]')||m.contains(A.e.el)||A.e.el.contains(m)||ownShape(A.e.el, m)||pinned(m)!==A.pin) continue; const k = box(bcr(m)), hs = [];
 for(const a of A.bx){ const o = meet(a, k); if(o.w>=3&&o.h>=3) for(let i = 0; i < 9; i++){ const x = a.l+(a.r-a.l)*(i % 3+0.5)/3, y = a.t+(a.b-a.t)*(floor(i/3)+0.5)/3, st = D.elementsFromPoint(x, y), ti = st.indexOf(A.e.el); if(ti < 0) continue; const u = st.slice(ti+1).find(q=>q.matches('use,image')||paints(q, x, y)); hs.push(u&&m.contains(u)?u:null); } }
 if(hs.filter(Boolean)[1]&&(m.localName==='img'||new Set(hs).size > 1)) overlaps.add(`"${clip(A.e.text)}" and ${label(m)}`); } }
 const glyphs = lay.map(A=>({ A, g: (AB&&rotOf(A.e.el)?gBox(A.e):A.e.rects.map(r=>{ const q = inkRect(A.e, r), h = (q.b-q.t)*(AB&&A.e.px*k>=24?0.04:0.15); return { ...q, t: q.t+h, b: q.b-h }; })).map(q=>({ l: q.l+scrollX, r: q.r+scrollX, t: q.t+scrollY, b: q.b+scrollY })).filter(g=>g.r-g.l>=2&&g.b > g.t) }));
@@ -385,9 +386,11 @@ if(k < 0.97){ if(head) cutHead++; if(btn) cutBtn++; cutLab.push(`"${clip(t)}" (s
 if(cutLab.length) add(cutLab.length > 3||cutHead||cutBtn?'FAIL':'WARN', 'truncated-label', `${cutLab.length} short label(s) cut by an ellipsis${cutHead?` (${cutHead} of them heading(s), cut on a normal day)`:''}${cutBtn?` (${cutBtn} on a button or the main action)`:''}: ${cutLab.slice(0, 3).join(', ')}; a name under 24 characters, a heading and a button label at any length show whole: give it room, let it wrap, or shorten it`);
 const txt = D.body.innerText;
 const ownTxt = shown.filter(e=>!e.el.closest('[data-user-text]')).map(e=>e.text).join(' ');
-// v23: a logo sheet's labels (Wordmark, Lockup, Favicon) name its parts, never placeholders
 const VERB = /^(?:hold|tap|swipe|press|click|slide|drag|enter|check|type|scan|sign|use|reply|text|call|pay|pull|double|select|choose|upload|add)\b/i, phTxt = [...new Set(shown.filter(e=>!e.el.closest('[data-user-text]')).flatMap(e=>{ const t = e.text.replace(/\s+/g, ' ').trim(), m = !VERB.test(t)&&!(AB&&/^(?:(?:primary|secondary|horizontal|stacked|reversed|one colour|mono) )?(?:wordmark|monogram|logotype|lockup|favicon|symbol)s?(?: (?:only|alone|on (?:light|dark)))?[.:]?$/i.test(t))&&/^\(?((?:[\w'’:,-]+ ){0,3}\(?to confirm\)?|wordmark|your logo|logo here)\)?[.:]?$/i.exec(t); return [...(t.match(/\b(?:lorem(?: ipsum)?|dolor sit|john doe|jane doe|acme|item \d|user name|tbd)\b/gi)||[]), ...(m?[m[1]]:[])]; }).map(x=>x.toLowerCase()))];
 if(phTxt.length) add('FAIL', 'placeholder', `placeholder copy on the page (${phTxt.slice(0, 6).join(', ')}); write the product's own words or plausible sample names and data, each listed once under To confirm in the report, never in the UI`);
+const LEFTOVER = /\[(?:[^\]\n]{0,60}(?:\.\.\.|…)[^\]\n]{0,20}|placeholder)\]|^\s*(?:half step|tile (?:one|two|three|four|\d+))\s*[:.]|\blorem ipsum\b/i, LEFTOVER_CASE = /\b(?:TODO|TBD|FIXME)\b|\[[A-Z][a-z]+(?: [a-z]+){1,4}\]/;
+const left = [...new Set(shown.filter(e=>!e.el.closest('[data-user-text],code,pre,kbd,samp')&&(LEFTOVER.test(e.text)||LEFTOVER_CASE.test(e.text))).map(e=>`"${clip(e.text)}"`))];
+if(left.length) add('FAIL', 'leftover-note', `${left.length} builder note(s) on the art: ${left.slice(0, 4).join(', ')}; remove them or write the real words`);
 const STOCK = /\b(?:unlock(?:s|ing)? (?:your|their|the|its) (?:full |true )?potential|unleash(?:es|ing)? (?:your|the) (?:full )?(?:power|potential)|supercharge(?:s)? your \w+|seamless(?:ly)? (?:experience|integration|workflow|solution)s?|elevate(?:s)? your (?:experience|game|brand|business|workflow)|empower(?:s|ing)? (?:you|your (?:team|business)|teams|businesses) to|effortless(?:ly)? (?:experience|solution)s?|cutting[- ]edge (?:technology|solutions?|platform)|next[- ]gen(?:eration)? (?:platform|solutions?|experience)|world[- ]class (?:experience|solutions?|platform|service)|all[- ]in[- ]one (?:solution|platform|hub)|revolutioni[sz]e(?:s)? (?:the way|how) you|takes? (?:it|your \w+|things) to the next level|reimagined for the modern|streamline(?:s)? your workflow|game[- ]chang(?:er|ing))\b/gi;
 const filler = [...new Set((ownTxt.match(STOCK)||[]).map(x=>x.toLowerCase()))];
 if(filler.length) add('FAIL', 'stock-copy', `stock phrases on the page: ${filler.slice(0, 6).join(', ')}; write the product's own words (a real name, a real number, what it does), a claim not in the brief stays out; quote the user's own copy in [data-user-text]`);
@@ -402,10 +405,10 @@ return !txtOf(e).trim()&&!e.textContent.trim()&&!laid&&!e.querySelector('img,svg
 const phImg = [...qda('img')].filter(e=>!e.closest('.gb-switch')&&vis(e)&&((e.complete&&!e.naturalWidth)||/placehold|placeholder|dummyimage|placekitten|fakeimg|\/via\.placeholder/i.test(e.currentSrc||e.src||'')));
 const ph = [...phBox.filter(e=>!phBox.some(o=>o!==e&&o.contains(e))).map(e=>[e, 'a flat colour box']), ...phImg.map(e=>[e, e.complete&&!e.naturalWidth?'an image that did not load':'a placeholder image service'])];
 if(ph.length) add('FAIL', 'placeholder-media', `${ph.length} placeholder picture(s): ${ph.slice(0, 3).map(([e, why])=>{ const r = bcr(e); return `${sel(e)} ${round(r.width)}x${round(r.height)} (${why})`; }).join(', ')}; show the real picture (the pictures ladder in gobanana-draft/pictures), draw the thing with type and shapes, or cut the box (a drawn shape on purpose: data-shape)`);
-const skew = [...qda('img,video')].filter(e=>!e.closest('.gb-switch,[data-viz],[aria-hidden="true"]')&&vis(e)&&opac(e)>=0.1).flatMap(e=>{ const nw = e.naturalWidth||e.videoWidth, nh = e.naturalHeight||e.videoHeight, cs = gcs(e), w = PF(cs.width), h = PF(cs.height); // v23: a picture drawn out of its shape, anywhere on the page
+const skew = [...qda('img,video')].filter(e=>!e.closest('.gb-switch,[data-viz],[aria-hidden="true"]')&&vis(e)&&opac(e)>=0.1).flatMap(e=>{ const nw = e.naturalWidth||e.videoWidth, nh = e.naturalHeight||e.videoHeight, cs = gcs(e), w = PF(cs.width), h = PF(cs.height); // v23
 if(!nw||!nh||cs.objectFit!=='fill'||w < 16||h < 16||/\.svg(\?|#|$)|^data:image\/svg/i.test(e.currentSrc||e.src||'')) return []; const d = abs(w/h/(nw/nh)-1); return d > 0.03?[`${sel(e)} ${round(w)}x${round(h)} from ${nw}x${nh} (${round(d*100)}% out of shape)`]:[]; });
 if(skew.length) add('FAIL', 'stretched-image', `${skew.length} picture(s) stretched or squashed: ${skew.slice(0, 3).join(', ')}; keep its shape: object-fit: cover (or contain), or set one side and height: auto`);
-{ const big = e=>e.px>=20||!!e.el.closest('h1,h2,h3,[role=heading],[data-primary],button,[role=button],[role=status]'), when = (re, ar2)=>shown.filter(e=>big(e)&&words(e)>=2&&(re.test(e.text)||ar2.test(e.text))); // a claim, never a one-word column or tab label
+{ const big = e=>e.px>=20||!!e.el.closest('h1,h2,h3,[role=heading],[data-primary],button,[role=button],[role=status]'), when = (re, ar2)=>shown.filter(e=>big(e)&&words(e)>=2&&(re.test(e.text)||ar2.test(e.text))); // a claim, never a tab label
 const td = when(/\b(today|tonight|this (morning|afternoon|evening))\b/i, /(^|[^؀-ۿ])(اليوم|الليلة)(?![؀-ۿ])/), tm = when(/\btomorrow\b/i, /(^|[^؀-ۿ])(غدا|غدًا|غداً|بكرة)(?![؀-ۿ])/);
 if(td.length&&tm.length&&!td.every(e=>tm.includes(e))) add('WARN', 'time-claims', `the screen claims "today" ("${clip(td[0].text)}") and "tomorrow" ("${clip(tm.find(e=>!td.includes(e))?.text||tm[0].text)}") at once; one state makes one claim about when: pick it by the clock and shoot each side of the cut-off (--at <ISO time>)`); }
 const picOk = e=>{ const r = bcr(e); return r.width>=64&&r.height>=64&&r.width*r.height>=9000&&vis(e)&&opac(e)>=0.1&&!e.closest('.gb-switch,[data-viz]'); };
@@ -464,7 +467,8 @@ const panel = a=>{ const cs = gcs(a); return a!==D.body&&a!==html&&!whole(a)&&(b
 for(const el of qsa('*')){ if(el.closest('[data-bleed],[data-3d] *')||(isSv(el)&&el.localName!=='svg')||outEl.some(p=>p.contains(el))||opac(el) < 0.1||!(el.matches('img,svg,canvas,video')||panel(el))) continue;
 let r = box(bcr(el)); for(let a = el.parentElement; a&&a!==html; a = a.parentElement) if(/hidden|clip/.test(gcs(a).overflowX+gcs(a).overflowY)&&!whole(a)) r = cut(r, bcr(a));
 const o = max(r.r-W, -r.l, r.b-H, -r.t); if(r.r > r.l&&o > 2){ outEl.push(el); out1.push(`${sel(el)} ${round(o)}px`); } }
-if(se.scrollWidth > W+2||se.scrollHeight > H+2||out1.length) add('FAIL', 'artboard-overflow', `the page is ${se.scrollWidth}x${se.scrollHeight} on a ${W}x${H} artboard${out1.length?`, ink past its edge: ${out1.slice(0, 3).join(', ')}`:''}; fit it inside (cut on purpose: data-bleed)`);
+const scrollPast = (se.scrollWidth > W+2||se.scrollHeight > H+2)&&[...qsa('body *')].some(el=>{ if(el.closest('[data-bleed]')) return false; const r = bcr(el); return (r.width||r.height)&&(r.right > W+2||r.bottom > H+2); });
+if(scrollPast||out1.length) add('FAIL', 'artboard-overflow', `the page is ${se.scrollWidth}x${se.scrollHeight} on a ${W}x${H} artboard${out1.length?`, ink past its edge: ${out1.slice(0, 3).join(', ')}`:''}; fit it inside (cut on purpose: data-bleed)`);
 const cross = []; for(const e of shown){ if(e.text.length < 2||spilled.has(e)||rotOf(e.el)||isSv(e.el)||e.el.closest('[data-bleed]')) continue; let p = null;
 for(let a = e.el; a&&!p&&!/hidden|clip/.test(gcs(a).overflowX+gcs(a).overflowY); a = a.parentElement) if(panel(a)) p = a;
 const b = p&&box(bcr(p)), o = p?max(...e.rects.map(r=>{ const x = inkRect(e, r); return max(b.l-x.l, x.r-b.r, b.t-x.t, x.b-b.b); })):0; if(o > 2) cross.push(`"${clip(e.text)}" ${round(o)}px out of ${sel(p)}`); }
@@ -492,7 +496,7 @@ const ltr = span.filter(e=>e.cs.direction!=='rtl'); if(ltr.length) add('FAIL', '
 const sm = span.filter(e=>prosey(e)&&e.size*k < 17); if(sm.length) add('FAIL', 'ar-size', `${sm.length} Arabic running text block(s) under 17px as shown: ${sm.slice(0, 3).map(e=>`"${clip(e.text)}" ${e.size}px`).join(', ')}`);
 }
 }
-let used = null, d3 = 0, textShare = null; if(AB){ // v20: blocks into blocks, hierarchy, stat tiles, safe zones, text share, the colours and faces used
+let used = null, d3 = 0, textShare = null; if(AB){ // v20
 d3 = new Set([...qsa('[data-3d] *')].filter(x=>[...x.childNodes].some(n=>n.nodeType===3&&n.nodeValue.trim()))).size;
 const big6 = a=>{ const b = bcr(a); return b.width*b.height>=W*H*0.6; }, painted = a=>{ if(a.matches('img,svg,canvas,video,[data-3d]')) return true; const cs = gcs(a); return bga(cs) > 0.3||cs.backgroundImage!=='none'||PF(cs.borderTopWidth)+PF(cs.borderLeftWidth)>=1; };
 const blk = el=>{ let b = el; while(b.parentElement&&b.parentElement!==D.body&&/^(inline|contents)/.test(gcs(b).display)) b = b.parentElement; return b; }, BL = new Map();
@@ -568,7 +572,7 @@ const contrast = (a, b)=>{ const [x, y] = [lum(a), lum(b)].sort((m, n)=>n - m); 
 const browser = guard(await pw.chromium.launch().catch(cannot)), runs = [], report = [];
 const pageUrl = src=>{ const [fp, q] = src.split('?'); return new URL(/^https?:|^file:/.test(src) ? src : pathToFileURL(resolve(fp)).href + (q ? '?' + q : '')); };
 const LAYOUT = ['overflow', 'text-overlap', 'clipped-text', 'text-spill', 'covered-content', 'home-indicator', 'hidden-shown', 'small-text'];
-// v23: text over a photo, judged region by region: each cell about a line tall, the ground under its glyphs averaged; the worst cell under AA FAILs
+// v23: text over a photo, cell by cell; the worst cell under AA FAILs
 const worstRegion = (g, full, bare)=>{ let worst = null, at = '', L = [];
 for(const [x, y, w, h] of g.rects){ const s = Math.max(8, Math.round(h)); for(let cx0 = x; cx0 < x + w; cx0 += s){ const ink = [], all = [];
 for(let j = y; j < Math.min(y + h, bare.h); j++) for(let i = cx0; i < Math.min(cx0 + s, x + w, bare.w); i++){ const a = full.at(i, j), b = bare.at(i, j); all.push(b); if(Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 40) ink.push(b); }
@@ -585,7 +589,7 @@ const res = await page.evaluate(MEASURE, { want: r.lang, allow, landing, main: r
 if(r.state){ res.findings = res.findings.filter(f=>LAYOUT.includes(f.id)); res.ground = []; }
 if(artboard && !r.reduce && !r.state){ const q = squint(png(await page.screenshot({ type: 'png' }))); res.measured.squint = q; if(q.top < 0.3) res.findings.push({ level: 'WARN', id: 'no-focal-point', msg: `squinted, the strongest region holds ${q.top} of the contrast (${q.blobs} regions; 0.3 or more): make one thing lead` }); }
 const kinds = await page.$$eval('[data-mechanic]', es=>es.map(e=>[e.dataset.mechanic.trim().toLowerCase()]));
-const parts = await page.$$eval('[data-part]', es=>[...new Set(es.map(e=>e.dataset.part.trim().toLowerCase()).filter(Boolean))]);
+const parts = await page.$$eval('[data-part],[data-gb-part]', es=>[...new Set(es.map(e=>(e.dataset.gbPart || e.dataset.part || '').trim().toLowerCase()).filter(Boolean))]);
 if(!artboard && !r.reduce && !r.state && !allow.includes('mechanic-still')) for(const [i, [kind]] of kinds.entries()){
 const act = { scroll: 'a scroll of one screen', tap: 'a tap on its control', swipe: 'a 200px drag toward the start edge' }[kind], el = page.locator('[data-mechanic]').nth(i); if(!act) continue;
 const box = ()=>el.evaluate(e=>{ const { x, y, width, height } = e.getBoundingClientRect(), mx = x + width / 2, my = y + height / 2;
@@ -597,7 +601,7 @@ let sc = null; for(let a = e; a && a!==document.body && a!==document.documentEle
 return { x: x + scrollX, y: y + scrollY, width, height, cx: Math.min(Math.max(mx, 1), innerWidth - 1), cy: Math.min(Math.max(my, 1), innerHeight - 1), tx: tr ? tr.left + tr.width / 2 : null, ty: tr ? tr.top + tr.height / 2 : null, scrolls: sc || ((document.scrollingElement || document.documentElement).scrollHeight > innerHeight + 1 ? 'page' : null), rtl: getComputedStyle(e).direction==='rtl', name: e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') }; });
 if(kind!=='scroll') await el.scrollIntoViewIfNeeded().catch(()=>{});
 let b = await box(); const shot = ({ x, y, width, height })=>page.screenshot({ fullPage: true, clip: { x, y, width, height } }); if(b.width < 1 || b.height < 1) continue;
-if(kind==='scroll' && b.scrolls==='page' && b.y >= r.h){ await page.evaluate(y=>scrollTo(0, y), Math.round(b.y - r.h * 0.8)); await page.waitForTimeout(400); b = await box(); } // v24: a box below the first screen starts as it enters
+if(kind==='scroll' && b.scrolls==='page' && b.y >= r.h){ await page.evaluate(y=>scrollTo(0, y), Math.round(b.y - r.h * 0.8)); await page.waitForTimeout(400); b = await box(); } // v24
 const before = await shot(b), m = page.mouse;
 if(kind==='scroll' && b.scrolls==='page') await page.evaluate(()=>scrollBy(0, innerHeight)); else if(kind==='scroll'){ await m.move(b.cx, b.cy); await m.wheel(0, r.h); }
 else if(kind==='tap') await m.click(b.tx ?? b.cx, b.ty ?? b.cy); else { await m.move(b.cx, b.cy); await m.down(); await m.move(b.cx + (b.rtl ? 200 : -200), b.cy, { steps: 10 }); await m.up(); }
@@ -614,7 +618,7 @@ else if(same) res.findings.push({ level: 'FAIL', id: 'mechanic-still', msg: `the
 await page.evaluate(()=>scrollTo(0, 0)); await page.reload({ waitUntil: 'load' }); await settle(page, 1500);
 }
 if(res.ground.length && !r.reduce) try {
-const full = png(await page.screenshot()); await page.addStyleTag({ content: '*,*::before,*::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important;transition:none!important}text,tspan,textPath{fill:transparent!important;stroke:transparent!important}' });
+const full = png(await page.screenshot()); await page.addStyleTag({ content: '*,*::before,*::after{color:transparent!important;-webkit-text-fill-color:transparent!important;-webkit-text-stroke-color:transparent!important;text-shadow:none!important;caret-color:transparent!important;transition:none!important}text,tspan,textPath{fill:transparent!important;stroke:transparent!important}' });
 await page.waitForTimeout(80); const bare = png(await page.screenshot()), low = [], onPic = [];
 for(const g of res.ground){
 const ink = [], box = [];

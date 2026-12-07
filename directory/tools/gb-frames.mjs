@@ -1,4 +1,4 @@
-// gb-tools v26: the fetch tag.
+// gb-tools v27: the fetch tag.
 // gb-frames: a video or GIF reference as one sheet of time-labelled frames, made here.
 //   node gb-frames.mjs <post or page url | video file> [--frames 12] [--max 20] [--out <dir>, default the OS temp folder's gobanana-frames] [--name <file>]
 // Exit 0 sheet, 1 no video, 2 usage, 3 no ffmpeg or network blocked. Installs nothing; the video is downloaded into a run folder inside --out and deleted at the end.
@@ -152,7 +152,7 @@ const out = resolve(given.out || join(tmpdir(), 'gobanana-frames')); // v23: the
 const ff = findFfmpeg();
 if(!ff){ console.error('This machine cannot make frames: no ffmpeg on PATH (or FFMPEG). Ask the user to install ffmpeg if they want frames; nothing is installed for them. Until then judge the still frame only.'); process.exit(3); }
 mkdirSync(out, { recursive: true });
-const work = mkdtempSync(join(out, '.gb-frames-run-')); // made by this run, removed at its end with the downloaded video
+const work = mkdtempSync(join(out, '.gb-frames-run-')); // made by this run, removed at its end
 try {
 const got = await fetchVideo(src, join(work, 'v.mp4'), ff, maxS), video = got.path || join(work, 'v.mp4');
 const info = probeInfo(run(ff, ['-hide_banner', '-i', video]).stderr || ''), duration = info.duration || got.duration;

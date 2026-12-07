@@ -1,4 +1,4 @@
-// gb-tools v26: the fetch tag.
+// gb-tools v27: the fetch tag.
 // gb-fidelity: a draft against its hero, pixels and the DOM only, no AI; the hero and refs are read in memory
 // hero-led (owner M): the hero sets the base; a near copy of any one reference FAILs
 import { guard, outDefault, playwright, settle } from './gb-guard.mjs';
@@ -290,7 +290,7 @@ lum[c] += lab.L[i]; edge[c] += e; cnt[c]++; if(!inPhoto(x, y)){ ink += e; inkN++
 for(let c = 0; c < lum.length; c++){ lum[c] /= cnt[c] || 1; edge[c] /= cnt[c] || 1; }
 return { size: [W, H], grid: [gw, gh], lum, edge, ink: ink / (W * H), palette: palette(lab, W * H), photo: mask.share, mask };
 }
-export function panels(img){ // ink repeating along an axis, or 1 to 3 inner gutters each way
+export function panels(img){ // repeats or inner gutters
 const k = Math.min(1, 200 / img.w), w = Math.max(1, Math.round(img.w * k)), h = Math.max(1, Math.round(img.h * k)), a = k < 1 ? resize(img, w, h) : img, g = (x, y)=>{ const i = (y * a.w + x) * 4; return 0.299 * a.d[i] + 0.587 * a.d[i + 1] + 0.114 * a.d[i + 2]; };
 const axis = (n, m, at)=>{ const lo = [], hi = []; for(let i = 0; i < n; i++){ let l = 255, u = 0; for(let j = 0; j < m; j++){ const v = at(i, j); l = Math.min(l, v); u = Math.max(u, v); } lo.push(l); hi.push(u); } const p = hi.map((u, i)=>u - lo[i]), flat = p.map(v=>v <= 6);
 let gut = 0; for(let i = 1; i < n; i++) if(flat[i] && !flat[i - 1]){ let e = i; while(e < n && flat[e]) e++; if(i > n * 0.15 && e < n * 0.85) gut++; }
@@ -424,11 +424,11 @@ for(const s of sources){ const m = findBlock(h, a.w * s.c, a.h * s.c, s), q = m 
 }
 return hits;
 }
-// v23: a picture on a plain light ground (a product cut-out on white) is imagery too; its kind is said ('cut-out' or 'scene')
+// v23: a cut-out on white is imagery too
 export function pictureKind(img){ if(!img || img.w < 8 || img.h < 8) return null; const b = Math.max(1, Math.round(Math.min(img.w, img.h) * 0.04)); let n = 0, plain = 0, m = 0, ink = 0;
 for(let y = 0; y < img.h; y++) for(let x = 0; x < img.w; x++){ const i = (y * img.w + x) * 4, hi = Math.max(img.d[i], img.d[i + 1], img.d[i + 2]), lo = Math.min(img.d[i], img.d[i + 1], img.d[i + 2]), flat = lo >= 225 && hi - lo <= 18; if(x < b || y < b || x >= img.w - b || y >= img.h - b){ n++; plain += flat; } else { m++; ink += !flat; } }
 return plain / n >= 0.85 && ink / (m || 1) >= 0.08 ? 'cut-out' : 'scene'; }
-// v26: a picture's visible box counts whole when the pixels show photo in it
+// v26: a picture's visible box, when it shows photo
 export function boxPhoto({ cw, ch, m }, pics, W, img, min = 0.05){ const out = Uint8Array.from(m), k = img.h * W / img.w / ch;
 for(const [l, t, r, b] of pics){ const at = []; for(let y = 0; y < ch; y++) for(let x = 0; x < cw; x++){ const px = (x + 0.5) * W / cw, py = (y + 0.5) * k; if(px >= l && px < r && py >= t && py < b) at.push(y * cw + x); } const hit = at.filter(i=>m[i]).length; if(hit > 1 && hit >= at.length * min) for(const i of at) out[i] = 1; }
 return out.reduce((s, v)=>s + v, 0) / (cw * ch || 1); }
@@ -471,7 +471,7 @@ const far = [layout < FAR.layout && 'layout', paletteDE_ > FAR.palette && 'palet
 return { scores, far, raw: { layout: r2(layout), pixel, paletteDE: r2(paletteDE_), ...(from ? { paletteFrom: 'hero and tokens' } : {}), ...(hp!==h.palette && hp.length < h.palette.length ? { bannedLeftOut: h.palette.length - hp.length } : {}), typeRatio: r2(typeRatio_), ...(typeSeen!==typeRatio_ ? { [floorRaised ? 'typeFloorRaised' : 'typeWordmark']: true } : {}), ...(typeClass ? { typeClass } : {}), ...(sizeAdvice ? { typeSizeAdvice: sizeAdvice } : {}), imageryDraft: r2(d.photo), imageryHero: r2(h.photo), densityRatio: r2(densityRatio) } };
 }
 export const NEAR = { structure: 70, pixel: 90, withStructure: 40, shift: 24 };
-// structure at the best shift of the draft (up to NEAR.shift px, 4px steps: the edge reach covers between), so a moved copy is still one
+// structure at the best shift, so a moved copy is still one
 export function shiftedStructure(a, b, regions, mask = null){ const ea = edgeMap(a), eb = edgeMap(b), on = regions.filter(r=>!r.skip); let best = null;
 for(let dy = -NEAR.shift; dy <= NEAR.shift; dy += 4) for(let dx = -NEAR.shift; dx <= NEAR.shift; dx += 4){ const v = on.map(r=>structureMatch(ea, eb, r.x, r.y, r.w, r.h, mask, dx, dy)).filter(x=>x!=null); if(v.length) best = Math.max(best ?? 0, v.reduce((t, x)=>t + x, 0) / v.length); }
 return best==null ? null : Math.round(best * 10) / 10; }
@@ -518,7 +518,7 @@ for(let n = tw.nextNode(); n; n = tw.nextNode()){ const t = n.nodeValue.trim(), 
 for(const [el, e] of els) e.el = el;
 const NUM = /^[^\p{L}\d]{0,3}\d[\d.,:/]*\s*(%|[kKmMbBxX+]|bn|mn)?[^\p{L}\d]{0,2}$/u, T0 = [...els.values()], top = [...T0].sort((a, b)=>b.px - a.px)[0];
 let fr = top?.el; while(fr && fr.parentElement && fr.parentElement!==document.body && fr.parentElement.textContent.trim().length <= 12) fr = fr.parentElement;
-// v23: a figure or a must-keep as the largest text: its size is the product's
+// v23: a figure as the largest text
 const FIGU = /^[^\p{L}\d]{0,3}\d[\d.,:/'"\u2019\u201d\u2032\u2033]*\s*(?:%|\p{L}{1,4}\.?)?(?:\s*\/\s*\p{L}{1,4})?[^\p{L}\d]{0,2}$/u, largeFigure = !!top && FIGU.test((fr?.textContent || top.t).replace(/\s+/g, ' ').trim()), largeKeep = !!top?.el?.closest('[data-must-keep],[data-figure]');
 const figTop = o.ab && top && NUM.test((fr?.textContent || '').trim()) && !T0.some(e=>e.px===top.px && !fr.contains(e.el)) ? fr : null;
 const figs = o.ab ? T0.filter(e=>e.fig || (figTop && figTop.contains(e.el))) : [], T = T0.filter(e=>!figs.includes(e)), byLen = new Map(); for(const e of T) byLen.set(e.px, (byLen.get(e.px) || 0) + e.len);
@@ -533,7 +533,7 @@ const fg = figs.length ? big(figs) : stat;
 return { largeFigure, largeKeep, ...(figs.length ? { figure: (figTop?.textContent || figs[0].t).trim().slice(0, 40) } : {}), ...(fg ? { figureFace: { family: fg.ff, weight: fg.fw } } : {}), running, display: lead ? { text: lead.t.slice(0, 40), family: lead.ff ?? null, weight: lead.fw, ...(lead.outlined ? { outlined: true, face: lead.face } : {}) } : null, ar: /^ar/i.test(document.documentElement.lang), imageShare: cells.reduce((s, v)=>s + v, 0) / (S * S), pics, view: W, bodyPx: body, largestPx: largest, typeRatio: body && largest ? largest / body : null, textPer100k: Math.round(T.length / (W * H) * 1e6) / 10 };
 }
 export const partWords = s=>String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>w.length > 1 && !/^(a|an|the|and|of|for|with|on|in|to|its|part|box|area|section|block)$/.test(w)).map(w=>(w.length > 5 && /(ing|ed)$/.test(w) ? w.replace(/(ing|ed)$/, '') : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w));
-// v23: a --refs part pairs by name: data-gb-part, data-part, then the words of a data-part, a convention, an aria-label or a caption
+// v23: a --refs part pairs by name
 export function partMatch(part, names){ const pw = globalThis.__gbWords || partWords, want = pw(part); if(!want.length) return null; let best = null;
 for(const n of names){ const have = new Set(pw(n.name)), hit = want.filter(w=>have.has(w)).length, score = hit / want.length; if(!hit || (score < 0.5 && hit < 2)) continue; if(!best || score > best.score || (score===best.score && (hit > best.hit || (hit===best.hit && n.rank > best.rank)))) best = { ...n, score, hit, of: want.length }; }
 return best; }
@@ -671,7 +671,7 @@ return n.length && body ? Math.max(...n) / body : null;
 const sizeOf = s=>{ const m = /^(\d{3,4})x(\d{3,4})$/.exec(String(s).trim()); return m ? [+m[1], +m[2]] : null; };
 
 async function main(){
-// v23: --viewports 1440x900,390x844 runs each size in turn (its own --out <out>/<size>) and reports per size
+// v23: --viewports runs each size in turn (--out <out>/<size>)
 const vi = process.argv.indexOf('--viewports'); if(vi > 1){ const list = String(process.argv[vi + 1] || '').split(',').map(v=>v.trim()).filter(Boolean), rest = process.argv.slice(2).filter((_, i)=>i!==vi - 2 && i!==vi - 1), oi = rest.indexOf('--out'), base = resolve(oi < 0 ? outDefault('fidelity') : rest.splice(oi, 2)[1]);
 if(!list.length || list.some(v=>!sizeOf(v))){ console.error('--viewports takes sizes like 1440x900,390x844'); process.exit(2); } let code = 0;
 for(const v of list){ console.log(`== ${v}`); const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...rest.filter((x, i, a)=>x!=='--viewport' && a[i - 1]!=='--viewport'), '--viewport', v, '--out', join(base, v)], { stdio: 'inherit' }); code ||= r.status ?? 1; } process.exit(code); }
@@ -798,7 +798,7 @@ const floorRaised = !!ab && floorRaise(dom, abShow, ab[0]), lead = ab || sizeAdv
 const wordmark = !!lead && (!!ab || numeralHero(tokens, heroType)) && /\p{L}{2}/u.test(lead.text) && !/\d/.test(lead.text), { allowed, banned } = lookColours(tokens);
 const fd = features(draftImg, shape, { flat: !!ab }), fh = features(heroImg, shape, { flat: !!ab }); if(ab && dom) fd.photo = Math.min(!single && dom.pics?.length ? boxPhoto(fd.mask, dom.pics, dom.view, draftImg) : fd.photo, dom.imageShare);
 for(const a of arts) if(a.pic && a.img) a.kind = pictureKind(a.img); const kinds = [...new Set(arts.filter(a=>a.kind && a.vis > 0.01).map(a=>a.kind))], cutShare = Math.min(1, arts.filter(a=>a.kind==='cut-out').reduce((t, a)=>t + a.vis, 0));
-if(!ab && cutShare > fd.photo) fd.photo = cutShare; // product shots on white count as pictures, not as empty ground
+if(!ab && cutShare > fd.photo) fd.photo = cutShare; // product shots on white are pictures
 const imageryKind = kinds.length===2 ? 'scenes and cut-outs' : kinds[0]==='cut-out' ? 'cut-outs on a plain ground' : kinds[0]==='scene' ? 'scenes' : 'none';
 const { scores, far, raw } = compare(fd, fh, { draftType, heroType, pixel, floorRaised, wordmark, typeClass, artboard: !!ab, allowed, banned, sizeAdvice });
 const detail = { draft: { imageryKind, ...(dom?.figure ? { figure: dom.figure } : {}), imageShare: r2(fd.photo), domImageShare: dom ? r2(dom.imageShare) : null, typeRatio: r2(draftType), bodyPx: dom?.bodyPx ?? null, largestPx: dom?.largestPx ?? null, ink: r2(fd.ink * 1000), textPer100k: dom?.textPer100k ?? null, ground: fd.palette[0] ? hexOf(fd.palette[0].lab) : null },
@@ -822,7 +822,8 @@ const di = await decode(row.draftSrc, 4000), shape = [di.w, di.h]; const c = com
 pairs.push(row);
 }
 const cv = ab ? colorDelta(heroImg, draftImg).verdict : null, palAdv = ab && (fh.photo > 0.5 || cv==='colour close') ? (fh.photo > 0.5 ? 'the hero is a photograph' : 'the colour verdict is colour close') : null;
-const advisory = far.filter(a=>a==='layout' || (ab && (a==='density' || (a==='palette' && !!palAdv) || (a==='type' && /^(logo|brand)/.test(kindArg ?? tokens?.staticKind) && typeClass?.ok!==false)))), counted = far.filter(a=>!advisory.includes(a) && (!ab || a==='palette' || a==='type'));
+const looked = !!(tokens?.lookAssigned?.accent || tokens?.lookAssigned?.typeClass);
+const advisory = far.filter(a=>a==='layout' || (looked && (a==='palette' || a==='type')) || (ab && (a==='density' || (a==='palette' && !!palAdv) || (a==='type' && /^(logo|brand)/.test(kindArg ?? tokens?.staticKind) && typeClass?.ok!==false)))), counted = far.filter(a=>!advisory.includes(a) && (!ab || a==='palette' || a==='type'));
 const fails = ab && counted.length ? [`FAIL hero-far: ${counted.join(' and ')} far from the hero (an artboard's gates); take its colours, type class and weight again`] : counted.length >= 2 ? [`FAIL hero-far: ${counted.length} of 4 look axes far from the hero (${counted.join(', ')}); take the hero's look again (palette, type, pictures, density)`] : [];
 const nears = [{ ref: 'the hero', ...nearCopy(hRegs) }, ...pairs.filter(x=>x.img).map(x=>({ ref: `the ref "${x.part}"`, ...nearCopy(against(x.img)) }))];
 for(const n of nears.filter(q=>q.near)) fails.push(`FAIL near-copy: the draft is a near copy of ${n.ref} (pixel ${n.pixel}%, structure ${n.structure ?? '-'}; a copy from structure ${NEAR.structure}, or pixel ${NEAR.pixel}% with structure ${NEAR.withStructure}); keep the hero's look, compose the layout from the hero and the keeps`);
@@ -835,7 +836,7 @@ for(const p of pairs.filter(x=>x.refSrc)) sheetRows.push({ a: { src: p.draftSrc 
 mkdirSync(out, { recursive: true });
 const shot = join(out, 'fidelity.jpg'); writeFileSync(shot, Buffer.from(await blank.evaluate(SHEET, { rows: sheetRows, foot: [...lines, ...fails] }), 'base64'));
 await browser.close();
-const summary = { v: 1, tool: 'gb-fidelity', hero, viewport: `${vp[0]}x${vp[1]}`, scores, far, fails: [...new Set(fails.map(f=>f.split(':')[0].slice(5)))], limits: { ...FAR, near: NEAR }, raw, detail, nearCopy: nears.map(({ ref, pixel, structure, near })=>({ ref, pixel, structure, near })), refs: pairs.map(({ draftSrc, refSrc, img, nat, ...p })=>p), copiedArt: copied.map(({ sel, ref, at })=>({ sel, ref, at })), cursors, warns: warns.map(w=>w.split(':')[0].slice(5)), ...(cd ? { colorDelta: cd } : {}), ...(wild ? { wild: true } : {}), advisory, ...(ab ? { artboard: { size: `${vp[0]}x${vp[1]}`, displayWidth: abShow, sheet: !!sheet, floorRaised } } : {}), ms: Date.now() - t0 };
+const summary = { v: 1, tool: 'gb-fidelity', hero, viewport: `${vp[0]}x${vp[1]}`, scores, far, fails: [...new Set(fails.map(f=>f.split(':')[0].slice(5)))], limits: { ...FAR, near: NEAR }, raw, detail, nearCopy: nears.map(({ ref, pixel, structure, near })=>({ ref, pixel, structure, near })), refs: pairs.map(({ draftSrc, refSrc, img, nat, ...p })=>p), copiedArt: copied.map(({ sel, ref, at })=>({ sel, ref, at })), cursors, warns: warns.map(w=>w.split(':')[0].slice(5)), ...(cd ? { colorDelta: cd } : {}), ...(wild ? { wild: true } : {}), ...(looked ? { lookAssigned: true } : {}), advisory, ...(ab ? { artboard: { size: `${vp[0]}x${vp[1]}`, displayWidth: abShow, sheet: !!sheet, floorRaised } } : {}), ms: Date.now() - t0 };
 writeFileSync(join(out, 'fidelity.json'), JSON.stringify(summary, null, 1));
 if(asJson) console.log(JSON.stringify(summary, null, 1));
 else {
@@ -844,6 +845,7 @@ if(presLine && !sheet) console.log(presLine);
 if(abLine) console.log(abLine);
 console.log(ab ? `Draft artboard at ${vp[0]}x${vp[1]} against the whole hero (${cropWhy}):` : `Draft first screen at ${vp[0]}x${vp[1]} against the hero (${cropWhy}):`);
 for(const l of lines) console.log(l);
+if(looked) console.log(`look: the direction's assigned look (${(tokens.lookAssigned.words || []).join(', ')}) outranks the hero: palette and type far from it are advice`);
 if(cd) for(const l of colorLines(cd)) console.log(l);
 for(const p of pairs) console.log(p.error ? `pair ${p.part}: ${p.error}` : `pair ${p.part}: layout ${p.scores.layout}, palette ${p.scores.palette}, imagery ${p.scores.imagery} (${p.found}, paired by ${p.by})`);
 if(lead?.outlined && !lead.face) console.log(`type class: the outlined wordmark "${lead.text}" leads, face unread; add data-face="serif" (or sans, mono, script) to the svg`);

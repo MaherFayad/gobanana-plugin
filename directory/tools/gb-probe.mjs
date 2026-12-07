@@ -1,4 +1,4 @@
-// gb-tools v26: the fetch tag.
+// gb-tools v27: the fetch tag.
 // node gb-probe.mjs <url|file.html> <outdir>: each keyboard stop at 390 (ring, label, covered) and page.under44 (tap targets)
 // node gb-probe.mjs <url|file.html> [outdir] --tap [--keys "ArrowRight,j"] [--viewport 390x844] [--at <ISO time>]: taps [data-mechanic-target],
 //   records the state change, a 4-frame strip per run (also reduced motion); FAIL mechanic-still when nothing changes
@@ -77,7 +77,7 @@ const ok = e=>{ const r = e.getBoundingClientRect(), cs = getComputedStyle(e); r
 const t = [...document.querySelectorAll('[data-mechanic-target]')].find(ok) || [...document.querySelectorAll('[data-mechanic] :is(button,[role=button],[role=tab],[role=option],[role=switch],[role=slider],a[href],input,select,[tabindex="0"])')].find(e=>ok(e) && hit(e));
 if(!t) return null; t.setAttribute('data-gb-tap', '1'); t.scrollIntoView({ block: 'center' }); const m = (document.querySelector('[data-mechanic]') || document.body).getBoundingClientRect(), q = t.getBoundingClientRect();
 let l = Math.min(m.left, q.left), r = Math.max(m.right, q.right), tp = Math.min(m.top, q.top), bt = Math.max(m.bottom, q.bottom); const cx = (l + r) / 2, cy = (tp + bt) / 2, w = Math.max(r - l, Math.min(innerWidth, 360)), h = Math.max(bt - tp, Math.min(innerHeight, 260));
-l = Math.max(0, Math.min(cx - w / 2, innerWidth - w)); tp = Math.max(0, Math.min(cy - h / 2, innerHeight - h)); // the box and the target, at least 360x260, so a thin mechanic still shows its context
+l = Math.max(0, Math.min(cx - w / 2, innerWidth - w)); tp = Math.max(0, Math.min(cy - h / 2, innerHeight - h)); // at least 360x260, so a thin mechanic shows its context
 return { name: t.tagName.toLowerCase() + ((t.getAttribute('class') || '').trim() ? '.' + t.getAttribute('class').trim().split(/\s+/)[0] : '') + (t.textContent.trim() ? ` "${t.textContent.trim().slice(0, 24)}"` : ''), marked: t.hasAttribute('data-mechanic-target'), box: { x: l, y: tp, width: Math.min(innerWidth - l, w), height: Math.min(innerHeight - tp, h) } };
 }
 function STRIP({ srcs }){ return Promise.all(srcs.map(src=>{ const i = new Image(); i.src = src; return i.decode().then(()=>i); })).then(imgs=>{ const g = 8, h = Math.min(600, Math.max(...imgs.map(i=>i.naturalHeight))), ws = imgs.map(i=>Math.round(i.naturalWidth * h / i.naturalHeight));

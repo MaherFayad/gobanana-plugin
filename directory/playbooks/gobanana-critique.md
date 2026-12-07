@@ -4,7 +4,7 @@ Use it when the user asks to review, grade or critique a built page ("GoBanana, 
 
 ## Rules that never bend
 
-- **The hero first.** Grade side by side against the direction's hero reference at the same size before anything else: does it carry the hero's base, and each keep's part, recognisable, in its own region? A page that passes every check but would not sit next to its references, the hero first, is not done. The floor is accessibility and honest content only; never grade against a house rule.
+- **The hero first.** Grade side by side against the direction's hero reference at the same size before anything else: does it carry the hero's craft, and each keep's part in the hero's treatment? A page that passes every check but would not sit next to its references, the hero first, is not done. The floor is accessibility and honest content only; never grade against a house rule.
 - **Then the kept draft:** a page built from a kept draft is also graded side by side with it (its build tile on the board: `get_snapshot` with its item id, or its local file). It is a direction, not a spec: the page keeps its look and idea, not its pixels.
 - **See the reference yourself:** `get_snapshot` with the hero (`tokens.heroRef.itemId`, `detail: true`). If you cannot see it, grade against its craft spec only and say so.
 - **Evidence or it did not happen.** Every grade cites a screenshot at a named size, a file and line, or a number. Each item is pass, fail, not checked (with the reason) or not applicable (with the reason).
