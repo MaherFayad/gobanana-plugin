@@ -1,4 +1,4 @@
-// gb-tools v27: the fetch tag.
+// gb-tools v28: the fetch tag.
 // gb-measure: a draft's accessibility floor and content honesty at the brief's viewports, FAIL and WARN.
 //   node gb-measure.mjs <file.html|url> [--lint] [--data worst] [--tokens t.json] [--languages en] [--out dir] [--viewport 390x844] [--states a,b] [--taste-allows id] [--landing] [--subject words|none] [--json]
 //   [--artboard 1920x1080 [--display-width 368] [--safe feed|story|none] [--ad]]: a static artboard; --set <dir>...: a brand set against its tokens

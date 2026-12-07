@@ -6,7 +6,7 @@ Your packet starts with its `Plugin folder:` line, then the `builderBrief` from 
 
 ## Read first
 
-In your first turn, together: `get_snapshot { canvasId, itemIds: [the hero, each keep], detail: true }` (up to 3 per call), read playbook `gobanana-draft/core` with `gobanana-explore/rough-screens` (a rough screen) or `gobanana-draft/pictures` (a draft), plus `gobanana-draft/landing` for a landing page and `gobanana-draft/static` for a static kind (`slide`, `social_post`, `logo`, `brand_identity`) with its `craft-slides`, `craft-post`, `craft-logo` or `craft-brand`, and your packet's files. A System, Component group, Pages or apply in place assignment also loads playbook `gobanana-finish/build-rules` (section 11 has your assignment and return); apply in place loads playbook `gobanana-draft/apply-in-place`.
+In your first turn, together: `get_snapshot { canvasId, itemIds: [the hero, each keep], detail: true }` (up to 8 per call), read playbook `gobanana-draft/core` with `gobanana-explore/rough-screens` (a rough screen) or `gobanana-draft/pictures` (a draft), plus `gobanana-draft/landing` for a landing page and `gobanana-draft/static` for a static kind (`slide`, `social_post`, `logo`, `brand_identity`) with its `craft-slides`, `craft-post`, `craft-logo` or `craft-brand`, and your packet's files. A System, Component group, Pages or apply in place assignment also loads playbook `gobanana-finish/build-rules` (section 11 has your assignment and return); apply in place loads playbook `gobanana-draft/apply-in-place`.
 
 ## Tools
 
@@ -20,7 +20,7 @@ You inherit the session's tools. The GoBanana server's tools may carry any prefi
 
 ## Return
 
-A rough screen: its path and screenshot. A draft: the paths (screen, upload JPEG, measure.json, fidelity.json), the gb-measure summary, open FAIL ids, the sample names and pictures to confirm, `tokens.conflicts` in one line each, any fix not built, with why, your own 0 to 100 per axis (layout, light and depth, colour, type and materials, density; logged beside the critic panel, never deciding), and any question with the safe default you took.
+A rough screen: its path and screenshot. A draft: the paths (screen, upload JPEG, measure.json, fidelity.json), the gb-measure summary, open FAIL ids, the sample names and pictures to confirm, `tokens.conflicts` in one line each, any fix not built, with why, your own score out of 10 (logged beside the critic's, never deciding), and any question with the safe default you took.
 
 ## Never
 

@@ -4,7 +4,7 @@
 
 1. **The hero:** `get_snapshot({ canvasId, itemIds: [tokens.heroRef.itemId], detail: true })`: the side by side target for the look.
 2. **The page:** in Claude Code with a browser the user is signed in to (Claude in Chrome, Playwright MCP), open the board link and screenshot the Frankenstein page: that is the true composite. Keep the screenshot inline, or in the system temp folder deleted right after; never in the project.
-3. **Otherwise:** `get_snapshot({ canvasId, stitchId })` gives each part's source thumbnail and its crop numbers. A crop marked guessed may not show the part at all.
+3. **Otherwise:** `get_snapshot({ canvasId, stitchId })` gives each part's source image and its crop numbers. A crop marked guessed may not show the part at all.
 4. Say plainly what you could not see. Never describe a part from its title as if you saw it.
 
 ## Write the plan

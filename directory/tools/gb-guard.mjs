@@ -1,4 +1,4 @@
-// gb-tools v27: the fetch tag.
+// gb-tools v28: the fetch tag.
 // gb-guard: a page the render scripts open loads file:// only inside the working folder, $TMPDIR or /tmp (read only).
 // playwright(): Playwright from the user's project (the working folder's node_modules) only; nothing is installed.
 import { realpathSync } from 'node:fs'; import { createRequire } from 'node:module'; import { tmpdir } from 'node:os'; import { join, sep } from 'node:path'; import { fileURLToPath } from 'node:url';

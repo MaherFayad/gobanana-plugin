@@ -14,5 +14,5 @@ Reference, load on demand: Finished stage 12, the hand-off.
    - **New:** components and pages written for this app, and the signature folder.
    - **Pictures to confirm:** each generated picture and each "sample image: confirm or replace" photo with its `CREDITS.md` line, and each designed placeholder with its page and size.
    - **Not checked:** anything you could not check (a screenshot size, an axe run, a real device), and every open FAIL.
-   - **Ledger:** the best round, its eyeballed medians per axis against the bar, and what is still below it; then set the ledger's Gate to hand-off yes.
+   - **Ledger:** the best round, its eyeballed critic scores against the bar, and what is still below it; then set the ledger's Gate to hand-off yes.
    - The reviewer verdict per page when the user asked for a review, the board link, the Artifact links (the system sheet among them) and the install command.

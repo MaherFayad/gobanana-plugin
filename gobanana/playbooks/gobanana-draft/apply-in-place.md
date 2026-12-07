@@ -45,7 +45,7 @@ Rules while editing:
 
 ## 4. Prove it
 
-The same check order as every draft and the reviewer: render, look, eye test, measure scripts, beside the hero, grade with playbook `gobanana-draft/craft-check`, fix (playbook `gobanana-draft/render-loop`). Mechanic required on draft screens and Finished Bananas pages; Finished Stretch and Calm pages, and apply-in-place restyles of screens it does not reach, pass `--taste-allows mechanic-missing`; else only when the user said the page has no interaction.
+The same check order as every draft and the reviewer: render, look, eye test, measure scripts, grade with playbook `gobanana-draft/craft-check`, fix (playbook `gobanana-draft/render-loop`). Mechanic required on draft screens and Finished Bananas pages; Finished Stretch and Calm pages, and apply-in-place restyles of screens it does not reach, pass `--taste-allows mechanic-missing`; else only when the user said the page has no interaction.
 
 1. Screenshot the same screens at the same sizes and languages (`after-...png`), plus the states you can reach, and run the same scripts.
 2. Put before and after side by side, and the after next to the direction's hero; run the eye test, then grade the after.

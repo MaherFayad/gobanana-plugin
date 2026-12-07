@@ -42,7 +42,7 @@ node "<T>/gb-fidelity.mjs" <F> --hero <hero> --color --tokens <K> --artboard <A>
 
 Under `--artboard` layout and density are advice. Type is the hero's class and weight (an outlined wordmark: `data-face="serif"`, or sans, mono, script, on its svg); the size ratio follows the craft bands and weak-hierarchy, never gb-fidelity; a thin rule is no overlap, text over a mark is.
 
-**One fix pass, one rerun:** the critic panel of playbook `gobanana-draft/crit`, then its fix pass and way back per artboard, with every FAIL and each `view-*` beside the hero; a `gb-builder` returns after the first runs. A FAIL new on the rerun: one fix for it alone, said in the build note; the way back holds.
+**The critic loop:** playbook `gobanana-draft/crit` per artboard, its fixes with every FAIL and its way back; a `gb-builder` returns after the first runs. A FAIL new on the rerun: one fix for it alone, said in the build note; the way back holds.
 
 ## Place and show
 

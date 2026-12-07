@@ -2,7 +2,7 @@ Reference, load on demand: a question about the phone layout, reach or the laws 
 
 # Laws as checks, and mobile fit
 
-Read on every draft: laws of UX as checks you can see in a screenshot or measure, and the 390 fit. They are hygiene under the hero bar: they never excuse a page that would not sit next to the hero. gb-measure measures the ones it can: `target-size`, `primary-offscreen`, `hidden-first-screen` and `covered-content` at 390 and 1440.
+Read on every draft: laws of UX as checks you can see in a screenshot or measure, and the 390 fit. They are hygiene under the taste bar (playbook `gobanana-draft/taste`): they never excuse a page a top studio would not ship. gb-measure measures the ones it can: `target-size`, `primary-offscreen`, `hidden-first-screen` and `covered-content` at 390 and 1440.
 
 ## Laws as checks
 

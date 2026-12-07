@@ -11,7 +11,7 @@ Pick each direction's hero from the curated hero tier; the server does not look 
 
 ## See every result
 
-Search and snapshot results list `images` (`[n] <id>: <title>`) and `noImage` first in the structured result: match each image by `images[n]` (or the `[n]` label where shown), never by position. For the ids in `noImage`, call `get_snapshot { canvasId, itemIds }`, 20 per call. Look at each image: layout first (does it show the direction's structure?), then surface, colors and type. Never judge from a title, and never keep an image you did not see. If no images come back at all, say so once and keep nothing.
+Search and snapshot results list `images` (`[n] <id>: <title>`) and `noImage` first in the structured result: match each image by `images[n]` (or the `[n]` label where shown), never by position. For the ids in `noImage`, run every ready `get_snapshot` call the reply gives (8 ids each). Look at each image: layout first (does it show the direction's structure?), then surface, colors and type. Never judge from a title, and never keep an image you did not see. If no images come back at all, say so once and keep nothing.
 
 **Video and GIF results** (marked `, video` or `, GIF`) show one still frame. With a shell, run gb-frames on each one you might keep, at most 6 per round, all in one message, before you rate them:
 

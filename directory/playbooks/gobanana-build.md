@@ -19,7 +19,7 @@ A Frankenstein page is a structure sketch: rows from other products, each with i
 1. **Output target and tokens:** read playbook `gobanana-draft` and follow its steps 2 and 3 (`reconcile_direction`, save `design/gobanana/<slug>/tokens.json`). Start from `tokens.starterHead`; its kept list and room replace get_canvas, and `get_snapshot` with the `stitchId` gives the parts.
 2. **Look:** `get_snapshot` with the hero (`detail: true`), then the page (a board screenshot in a signed-in browser, or `get_snapshot` with the `stitchId`).
 3. **Region plan:** what each region does, in order, with the mechanic's region in the first viewport. Read playbook `gobanana-build/region-plan`.
-4. **Build, check, show:** with playbook `gobanana-draft/core` read whole: the region plan in the hero's look with the product's content (core sections 3 and 4), real content in the one language, measured once with its fix passes (core section 5), then the critic panel of playbook `gobanana-draft/crit` before you show it, then the short report with the open FAILs.
+4. **Build, check, show:** with playbook `gobanana-draft/core` read whole: the region plan in the hero's look with the product's content (core sections 3 and 4), real content in the one language, measured once with its fix passes (core section 5), then the critic loop of playbook `gobanana-draft/crit` before you show it, then the short report with the open FAILs.
 5. **Place it next to the page** when it runs at an https address. Read playbook `gobanana-build/place-build`.
 6. **Ask for a reaction** before building any other screen; on "not quite" offer variants (playbook `gobanana-draft/variants`).
 

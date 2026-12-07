@@ -5,7 +5,7 @@ description: Hand one kept GoBanana direction to the user's coding tools as a sc
 
 # GoBanana hand-off
 
-Plugin 0.9.24. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.9.24, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
+Plugin 0.10.0. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.10.0, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
 
 Hand one kept direction to the user's coding tools as scoped files for its pages. Page scope unless the user asks for the whole system.
 

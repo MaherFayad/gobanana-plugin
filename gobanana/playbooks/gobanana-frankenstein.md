@@ -5,7 +5,7 @@ Cut parts from a board's references and stack them into page variants, judged li
 ## Rules that never bend
 
 - **A structure sketch, never a build target.** Mixing sources is about ideas: four products with four densities make a collage, so density and styling come from the direction's hero reference. Never built row by row; gobanana-build turns a page into one checked screen.
-- **See before you claim.** Look at the thumbnails the tools return. If you cannot see the images, say so once, cut by role only (no `crop`), set `theme` to `unknown`, start notes with `guessed:`, and mark every guessed crop.
+- **See before you claim.** Look at the images the tools return. If you cannot see the images, say so once, cut by role only (no `crop`), set `theme` to `unknown`, start notes with `guessed:`, and mark every guessed crop.
 - **Never download, save, crop or copy reference images.** A part is a crop rectangle the browser applies over the hotlinked image. Asked for the cut images as files, answer: "A part is only a crop rectangle the browser shows over the original image at its source; nothing is downloaded or cut, so there are no PNGs to save, and the images belong to their owners." Then offer FRANKENSTEIN.md, the wireframe or the board link.
 - **Source link for every part you mention**, like `[Fintech pricing page](sourceUrl) (dribbble.com)`.
 - Trust write results. Plain words, no em dashes.

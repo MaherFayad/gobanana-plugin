@@ -10,12 +10,12 @@ Budget: about 7 minutes.
 
 ## 2. Step 1: compose it, the hero leading
 
-- **See them large:** `get_snapshot { canvasId, itemIds: [tokens.heroRef.itemId, each keep], detail: true }` (3 per call). You may download the hero and its images to look at them; they stay local and are never uploaded, placed or committed.
+- **See them:** `get_snapshot { canvasId, itemIds: [tokens.heroRef.itemId, each keep], detail: true }` (8 per call). You may download the hero and its images to look at them; they stay local and are never uploaded, placed or committed.
 - **Source chrome is not design:** credit bars ("curated by Mobbin"), frames, bezels, backdrops, watermarks; never build them. A hero result with `screen` (video stills too): only that box counts; give gb-fidelity `--hero-crop x,y,w,h --ref-size <imageW>x<imageH>` from it.
 - **The hero sets the base,** at the viewport width (390 or 1440): its palette, type, scale, spacing, density, texture, crop and image treatment, matched from the image at full size; and every region no keep owns. `tokens.starterHead` first; the hero's faces, else the closest open faces by width and weight.
-- **Each keep lends a part:** at least 2 keeps (all when fewer) lend one part each in the hero's treatment: what its `steal:` note or `part` names (layout, shape, a move), never its whole page, marked `data-gb-part="<part>"`; at most one keep region on a phone first screen. Recognisable beside its ref in `fidelity.jpg`.
+- **Each keep lends a part:** at least 2 keeps (all when fewer) lend one part each in the hero's treatment: what its `steal:` note or `part` names (layout, shape, a move), never its whole page, marked `data-gb-part="<part>"`; at most one keep region on a phone first screen.
 - **The brief composes the layout:** the job, the must-keeps and the idea decide what goes where.
-- **Never a near copy:** no reference's layout taken whole, the hero's included. gb-fidelity FAILs `near-copy` against the hero or any `--refs` keep: recompose it, the brief's content leading. A far layout is `WARN layout-far`, advice.
+- **Never a near copy:** no reference's layout taken whole, the hero's included. gb-fidelity FAILs `near-copy` against the hero or any `--refs` keep: recompose it, the brief's content leading. Far from the hero is a `WARN`: the hero guides, playbook `gobanana-draft/taste` grades.
 - **The phone:** a status bar row when the hero has one (gb-fidelity warns `no-status-bar`).
 
 ## 3. Step 2: apply the business
@@ -56,7 +56,7 @@ node "<T>/gb-fidelity.mjs" <F> --hero <hero> --color --refs "<part>=<imageUrl>,.
 
 ## 6. A review, only when asked
 
-The critic panel (playbook `gobanana-draft/crit`) runs on every draft. A written review only when asked: its critique, then six axes 1 to 5 in `studio/grade.md`: **Fidelity to the hero's look**, **Whole page crafted**, **Job and must-keeps**, **Mechanic**, **Type and spacing finish**, **Copy and honesty**. Never one overall grade.
+The critic loop (playbook `gobanana-draft/crit`) runs on every draft. A written review only when asked: its critique, then six axes 1 to 5 in `studio/grade.md`: **Taste** (playbook `gobanana-draft/taste`), **Whole page crafted**, **Job and must-keeps**, **Mechanic**, **Type and spacing finish**, **Copy and honesty**. Never one overall grade.
 
 ## 7. Place and show
 

@@ -2,7 +2,7 @@
 
 ## Grade every item
 
-After the eye test and the measure scripts, score the six axes of playbook `gobanana-draft/core` (section 6) first, each 1 to 5 with its evidence line; any axis under 3 is a fix. Never an overall "4/5". The hero reference is compared for its whole look (palette, type, imagery, texture, density, depth, rhythm) on every region; the other references for their structure moves, never pixels. Run the mechanic (scroll, tap or swipe it): a mechanic that does not change is a fail. Mechanic required on draft screens and Finished Bananas pages; Finished Stretch and Calm pages, and apply-in-place restyles of screens it does not reach, pass `--taste-allows mechanic-missing`; else only when the user said the page has no interaction. Then the checklist (evidence in playbook `gobanana-draft/craft-check`) and the spec, with the numbers as evidence. A page that passes every hygiene check but scores an axis under 3 is not done.
+After the eye test and the measure scripts, score the six axes of playbook `gobanana-draft/core` (section 6) first, each 1 to 5 with its evidence line; any axis under 3 is a fix. Never an overall "4/5" beyond the taste score out of 10. Every region is graded by playbook `gobanana-draft/taste`, never by likeness to the hero or a keep. Run the mechanic (scroll, tap or swipe it): a mechanic that does not change is a fail. Mechanic required on draft screens and Finished Bananas pages; Finished Stretch and Calm pages, and apply-in-place restyles of screens it does not reach, pass `--taste-allows mechanic-missing`; else only when the user said the page has no interaction. Then the checklist (evidence in playbook `gobanana-draft/craft-check`) and the spec, with the numbers as evidence. A page that passes every hygiene check but scores an axis under 3 is not done.
 
 A table, one row per checklist item:
 
@@ -16,7 +16,7 @@ Grades: `pass`, `fail`, `not checked` or `not applicable`, each of the last two 
 
 ## Top 3 fixes
 
-Pick the 3 fixes that close the most distance to the direction or fix accessibility. One line each: what, where (file), why. Then say how close the page is in one line ("7 of 11 pass; the signature is there, the hero's condensed type is not").
+Pick the 3 fixes that raise the taste score most, or fix accessibility or a must-keep. One line each: what, where (file), why. Then say how close the page is in one line ("7 of 11 pass, taste 6/10; the signature is there, the type has no hierarchy").
 
 ## Offer to apply
 

@@ -1,4 +1,4 @@
-// gb-tools v27: the fetch tag.
+// gb-tools v28: the fetch tag.
 // gb-shoot: every render-loop shot in one browser in one language; states with --states; upload-<lang>-full.jpg for the board
 //   (the whole page at up to 1200px wide; a landing page also upload-<lang>-full-390.jpg for phoneImageUrl).
 //   node gb-shoot.mjs <file.html|url> [more pages] [--out dir: each page in <out>/<name>/] [--tokens t.json] [--languages en] [--viewport 390x844] [--states a,b] [--no-worst] [--landing] [--help]

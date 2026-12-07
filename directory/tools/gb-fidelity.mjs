@@ -1,4 +1,4 @@
-// gb-tools v27: the fetch tag.
+// gb-tools v28: the fetch tag.
 // gb-fidelity: a draft against its hero, pixels and the DOM only, no AI; the hero and refs are read in memory
 // hero-led (owner M): the hero sets the base; a near copy of any one reference FAILs
 import { guard, outDefault, playwright, settle } from './gb-guard.mjs';
@@ -824,12 +824,13 @@ pairs.push(row);
 const cv = ab ? colorDelta(heroImg, draftImg).verdict : null, palAdv = ab && (fh.photo > 0.5 || cv==='colour close') ? (fh.photo > 0.5 ? 'the hero is a photograph' : 'the colour verdict is colour close') : null;
 const looked = !!(tokens?.lookAssigned?.accent || tokens?.lookAssigned?.typeClass);
 const advisory = far.filter(a=>a==='layout' || (looked && (a==='palette' || a==='type')) || (ab && (a==='density' || (a==='palette' && !!palAdv) || (a==='type' && /^(logo|brand)/.test(kindArg ?? tokens?.staticKind) && typeClass?.ok!==false)))), counted = far.filter(a=>!advisory.includes(a) && (!ab || a==='palette' || a==='type'));
-const fails = ab && counted.length ? [`FAIL hero-far: ${counted.join(' and ')} far from the hero (an artboard's gates); take its colours, type class and weight again`] : counted.length >= 2 ? [`FAIL hero-far: ${counted.length} of 4 look axes far from the hero (${counted.join(', ')}); take the hero's look again (palette, type, pictures, density)`] : [];
+const fails = [], heroFar = ab && counted.length ? [`WARN hero-far: ${counted.join(' and ')} far from the hero (an artboard's gates); advice, not a FAIL: the taste rubric grades the draft`] : counted.length >= 2 ? [`WARN hero-far: ${counted.length} of 4 look axes far from the hero (${counted.join(', ')}); advice, not a FAIL: the taste rubric grades the draft`] : [];
 const nears = [{ ref: 'the hero', ...nearCopy(hRegs) }, ...pairs.filter(x=>x.img).map(x=>({ ref: `the ref "${x.part}"`, ...nearCopy(against(x.img)) }))];
 for(const n of nears.filter(q=>q.near)) fails.push(`FAIL near-copy: the draft is a near copy of ${n.ref} (pixel ${n.pixel}%, structure ${n.structure ?? '-'}; a copy from structure ${NEAR.structure}, or pixel ${NEAR.pixel}% with structure ${NEAR.withStructure}); keep the hero's look, compose the layout from the hero and the keeps`);
 const copied = copiedArt(arts, [{ ref: 'hero', img: heroFull, c: ab ? Math.min(heroFull.w / vp[0], heroFull.h / vp[1]) : heroFull.w / vp[0], nat: heroNat }, ...pairs.filter(x=>x.img).map(x=>({ ref: x.part, img: x.img, c: x.img.w / vp[0], nat: x.nat }))]);
 for(const c of copied) fails.push(`FAIL copied-art: ${c.sel} matches ${c.ref==='hero' ? 'the hero' : `the ref "${c.ref}"`} at ${c.at[0]},${c.at[1]}; draw or pick the product's own`);
 const lines = axisLines(scores, far, raw, { ...detail, wild, advisory, artboard: !!ab }), cd = color ? colorDelta(heroImg, draftImg) : null, warns = !ab && vp[0] <= 500 && hasTime===false && statusBarRow(heroImg, heroImg.w / vp[0]) ? [NO_BAR] : [];
+warns.push(...heroFar);
 if(!ab && fh.photo >= 0.3 && imageryKind==='cut-outs on a plain ground') warns.push(`WARN imagery-kind: the hero's pictures are scenes (${r2(fh.photo)} of the first screen) and the draft shows only cut-outs on a plain ground; put one product in its place (a scene photo) if the hero leads with one`);
 const H0 = Math.min(900, vp[1]), sheetRows = [{ a: { src: draftSrc, crop: draftImage ? { x: 0, y: 0, w: draftImg.w, h: draftImg.h } : null }, b: { src: heroSrc, crop: heroCrop && { x: heroCrop.x * heroNat, y: heroCrop.y * heroNat, w: heroCrop.w * heroNat, h: heroCrop.h * heroNat } }, h: H0, labelA: `draft ${vp[0]}x${vp[1]}, ${ab ? 'whole artboard' : 'first screen'}`, labelB: ab ? 'hero, whole' : 'hero' }];
 for(const p of pairs.filter(x=>x.refSrc)) sheetRows.push({ a: { src: p.draftSrc }, b: { src: p.refSrc, crop: p.refCrop }, h: 520, labelA: `draft: ${p.part}`, labelB: `ref: ${p.part}${p.scores ? `  layout ${p.scores.layout}, palette ${p.scores.palette}` : ''}`, missing: p.error });

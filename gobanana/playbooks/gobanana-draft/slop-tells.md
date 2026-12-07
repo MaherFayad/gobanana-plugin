@@ -2,7 +2,7 @@ Reference, load on demand: a landing or content page, or checking after the buil
 
 # Tells of a generated page
 
-Read in the check loop after the side by side check with the hero, never instead of it. A tell below is off unless the hero reference itself uses it (look at the hero; `tokens.heroDevices` names some) or `mechanic.md` lists it under Deliberate devices. When the hero has it, take it in the hero's own form.
+Read in the check loop with the AI look list of playbook `gobanana-draft/taste`. A tell below is off unless the brief or the user's chosen style calls for it: their style words, the look they picked, the picked direction's hero devices (`tokens.heroDevices`) or `mechanic.md`'s Deliberate devices. Then take it in that style's own form.
 
 ## Off unless the hero uses it
 

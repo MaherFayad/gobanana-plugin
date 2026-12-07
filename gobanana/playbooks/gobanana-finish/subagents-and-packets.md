@@ -12,7 +12,7 @@ This skill ships five agents with the plugin. Spawn them with the subagent tool 
 | `gb-spec-writer` | 2, 3 | Writes SPEC.md, WIREFRAMES.md and the HTML wireframes |
 | `gb-scout` | 1, 4 | One lane set: search, see every result, rate junk and mark keeps with cluster and steal note (from the explore flow) |
 | `gb-builder` | 8, 9, 10, 11 | The system, then a component group, then pages, each measured once; fixes |
-| `gb-reviewer` | 11, only when the user asks | Fresh critique per page beside the hero: eye test, probe, axe, the six axes; returns ship, fix or rebuild |
+| `gb-reviewer` | 11, only when the user asks | Fresh critique per page by the taste rubric: eye test, probe, axe, the six axes; returns ship, fix or rebuild |
 
 **Every spawn gets a full written input packet.** A subagent starts with a fresh context: it does not see this conversation, the skills you loaded or the files you read. Write the packet so it stands alone:
 
