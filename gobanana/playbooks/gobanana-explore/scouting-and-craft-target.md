@@ -4,7 +4,7 @@ Pick each direction's hero from the curated hero tier; the server does not look 
 
 ## Search
 
-- **Heroes first, every direction in one turn:** `search_references { heroes: true, directionId, canvasId }`: up to 12 hero tier candidates (curated, quality 5, a logo board's logos 4 or 5, on the brief's platform or a brand board's kind), the pool split between the directions, so the calls go together. The hero comes only from these; the server refuses any other.
+- **Heroes first, every direction in one turn:** `search_references { heroes: true, directionId, canvasId }`: up to 12 hero tier candidates (curated, quality 5, a logo board's logos 4 or 5, a thin topic's quality 4 flagged, on the brief's platform or a brand board's kind), the pool split between the directions, so the calls go together. The hero comes only from these; the server refuses any other.
 - **Part searches are optional:** at most one `search_references` per direction with `directionId`, `canvasId` and `count: 16`, sent in the same turn as the heroes, never retried. No `query` when you have the id.
 - **Search for the structure.** A UI query names the direction's mechanic (how the page is organised or navigated) and the right page kind: canvas apps for a canvas page, checkouts for a checkout, real dashboards only for a dashboard.
 - Each result line shows `[referenceId, lane]`: UI lanes `fidelity`, `world` (the candidate's trade as software), `taste`, `hero`, `component`, `bridge`, `locale`; art lanes `art:<material>`.
