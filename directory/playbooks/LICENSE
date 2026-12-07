@@ -1,0 +1,10 @@
+GoBanana playbooks
+
+Copyright (c) 2026 Maher Fayad.
+
+The playbooks in this folder are part of the GoBanana plugin, written to be used with the GoBanana service (https://gobanana.fun).
+
+They are licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International licence (CC BY-NC-ND 4.0): https://creativecommons.org/licenses/by-nc-nd/4.0/
+You may read and share them unchanged, with credit to GoBanana, for non-commercial purposes. You may not use them commercially or distribute changed versions.
+
+The MIT licence in the plugin's root LICENSE file covers the plugin's code (skills, agents, tools and other files) and does not apply to this folder.
