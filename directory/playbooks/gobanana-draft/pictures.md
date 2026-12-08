@@ -6,7 +6,7 @@ Reference, load on demand: step 2 of a draft: the subject and its pictures, ever
 
 **The picture kit, one per draft:** one style line from `tokens.imagery` and the hero (light, lens, grade, palette, setting) and up to 4 prompts or stock queries, one per slot.
 
-**The picture limit:** a rough's plain fields never reach the draft. A draft: at most 4 from an image tool, only after a yes (step 2).
+**The picture limit:** a draft: at most 4 from an image tool.
 
 ## The ladder: take the first step that works
 

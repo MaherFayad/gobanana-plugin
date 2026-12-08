@@ -8,7 +8,7 @@ Ask your agent to "go wild" on a page. GoBanana bends the brief into unexpected 
 
 The plugin connects your agent to the GoBanana MCP server and adds 13 skills, 5 subagents and the GoBanana playbooks they follow. Each skill holds its safety rules and reads its steps from the playbooks bundled in `playbooks/` (the intake, the order of the GoBanana tools to call, the craft rules, the check commands); the server's tools return data (references, boards, briefs, exports) and short hints. The plugin has no hooks and fetches no instructions at run time. A new release of the plugin brings new playbooks.
 
-> Status: v0.10.1, beta. The server runs at `https://gobanana.fun`.
+> Status: v0.12.0, beta. The server runs at `https://gobanana.fun`.
 
 ## Install
 
@@ -214,7 +214,8 @@ Nothing is cut out of an image file. A part is a rectangle the browser shows ove
 
 - **The GoBanana server** (`https://gobanana.fun/api/mcp?client=plugin`, OAuth sign in). The skills send it your brief, the intake answers (product, audience, goal, market, must-keeps, language, style words), your ratings and notes, and the boards you build. It sends back references (links and metadata), directions, board data and export files.
 - **Screenshots of your own drafts** go to the server only when a skill places them on your board: `get_upload_link` gives a link and the skill sends the file with `curl -T` (an HTTP PUT). Never a reference image, and never `fidelity.jpg`.
-- **Check scripts** in `tools/` (gb-shoot, gb-measure, gb-lint, gb-fidelity, gb-probe, gb-sheet, gb-inventory, gb-motion, gb-frames, gb-guard) run with your own Node.js, only when a skill runs them; the skills that run them pre-approve exactly those files in `allowed-tools`. They load Playwright from your project (`npm i -D playwright`) and ffmpeg from your PATH, and install nothing. They write to `--out` or `design/gobanana/.checks/` and delete only the temporary folder they made in the same run.
+- **Your drafts as Artifacts:** where the host has an Artifact tool, each draft is published as a private Claude Artifact; two or more go on one Claude Design canvas, one artboard each, copied by gb-canvas and playable there. Only your drafts, never a reference image.
+- **Check scripts** in `tools/` (gb-shoot, gb-measure, gb-lint, gb-fidelity, gb-probe, gb-sheet, gb-inventory, gb-motion, gb-frames, gb-canvas, gb-guard) run with your own Node.js, only when a skill runs them; the skills that run them pre-approve exactly those files in `allowed-tools`. They load Playwright from your project (`npm i -D playwright`) and ffmpeg from your PATH, and install nothing. They write to `--out` or `design/gobanana/.checks/` and delete only the temporary folder they made in the same run.
 - **Playbooks** in `playbooks/` are plain Markdown files the skills and subagents read from disk and follow. They are part of the plugin, so you can read every instruction the agent follows; they change only with a plugin release. See [playbooks/LICENSE](playbooks/LICENSE).
 - **Fetches by the scripts:** gb-fidelity reads the hero reference image from its link into memory to compare (never saved); gb-frames downloads a video reference (an X post's media, a direct file) into a folder it made, reads frames and deletes the folder. Nothing else is fetched, and no script or instruction is downloaded to run.
 
