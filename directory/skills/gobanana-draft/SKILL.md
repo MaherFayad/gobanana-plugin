@@ -6,7 +6,7 @@ allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/tools/gb-shoot.mjs" *) Bash(node
 
 # GoBanana draft
 
-Plugin 0.12.0. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.12.0, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
+Plugin 0.12.1. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once with `plugin: "0.12.1"`; if its minPlugin is above 0.12.1, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
 
 ## Always
 
@@ -16,13 +16,13 @@ Plugin 0.12.0. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobana
 4. Plain words, no em dashes. One language, English unless the user asked for another.
 5. Hero craft; keeps lend a part each, never a near copy; no reference's wordmark, logo, copy, illustrations, photos or brand marks. Floor: WCAG 2.2 AA, body 16px or more; measure once before showing, with one look and fix pass.
 6. Must-keeps stay; taste only as given or confirmed; nothing invented. The user's named output wins.
-7. Build every pick in the same pass; a logo stops at 3 finalists to ask which to finish. Place each (`add_to_canvas { type: "build" }` with measure, fidelity and refsUsed: hero and every keep), show each screenshot in the chat, then the canvas web link and one question.
+7. Build every pick in the same pass; a logo stops at 3 finalists to ask which to finish. Place each (`add_to_canvas { type: "build" }` with measure, fidelity and refsUsed: hero and every keep), show each screenshot in the chat; 2+ drafts: ONE Claude Design canvas; then the canvas web link and one question.
 
 ## Playbooks and scripts
 
-Your steps are in the playbooks bundled with this plugin, read from disk; nothing is fetched to follow.
+Your steps are in the playbooks bundled with this plugin, read from disk.
 
-- **Playbooks:** `${CLAUDE_PLUGIN_ROOT}/playbooks`. "playbook `<folder>/<name>`" in any of them is the file `${CLAUDE_PLUGIN_ROOT}/playbooks/<folder>/<name>.md`. Read the ones a step names together, whole.
+- **Playbooks:** `${CLAUDE_PLUGIN_ROOT}/playbooks`. "playbook `<folder>/<name>`" in any of them is the file `${CLAUDE_PLUGIN_ROOT}/playbooks/<folder>/<name>.md`. Read each named one whole.
 - **Scripts:** `<T>` in the playbooks is `${CLAUDE_PLUGIN_ROOT}/tools` and `<O>` is `design/gobanana/.checks`. Run each as ONE literal command with its path written out, the form this skill pre-approves: `node "${CLAUDE_PLUGIN_ROOT}/tools/gb-shoot.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/tools/gb-measure.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/tools/gb-fidelity.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/tools/gb-probe.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/tools/gb-motion.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/tools/gb-frames.mjs"`, `node "${CLAUDE_PLUGIN_ROOT}/tools/gb-canvas.mjs"`. They use the project's Playwright and install nothing. Missing: ask the user to install it there (`npm i -D playwright`); never install it yourself. No shell or browser: `check_draft`.
 - **Upload:** one literal command per shot: `curl -fsS -T '<file>' -H "content-type: <contentType>" "<uploadUrl>"`.
 - **Subagents:** every GoBanana subagent packet starts with the line `Plugin folder: ${CLAUDE_PLUGIN_ROOT}`, written out.
