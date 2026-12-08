@@ -5,7 +5,7 @@ description: Add a scoped GoBanana section to the project's AGENTS.md (and optio
 
 # GoBanana AGENTS.md
 
-Plugin 0.10.0. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.10.0, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
+Plugin 0.10.1. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once; if its minPlugin is above 0.10.1, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
 
 A scoped section for `AGENTS.md` (and `CLAUDE.md` when the project has one) that tells coding agents how to build the direction's pages. The user asked for it; nothing else in those files changes.
 
