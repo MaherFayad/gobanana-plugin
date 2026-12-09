@@ -8,7 +8,7 @@ Ask your agent to "go wild" on a page. GoBanana bends the brief into unexpected 
 
 The plugin connects your agent to the GoBanana MCP server and adds 13 skills, 5 subagents and the GoBanana playbooks they follow. Each skill holds its safety rules and reads its steps from the playbooks bundled in `playbooks/` (the intake, the order of the GoBanana tools to call, the craft rules, the check commands); the server's tools return data (references, boards, briefs, exports) and short hints. The plugin has no hooks and fetches no instructions at run time. A new release of the plugin brings new playbooks.
 
-> Status: v0.12.2, beta. The server runs at `https://gobanana.fun`.
+> Status: v0.12.3, beta. The server runs at `https://gobanana.fun`.
 
 ## Install
 
@@ -132,7 +132,7 @@ From 3 up, a direction can own the whole page layout. Work screens (dashboards, 
 
 ### MCP tools
 
-`ping`, `pick_taste`, `bend_brief`, `search_references`, `rate_references`, `rate_directions`, `new_canvas`, `open_canvas`, `add_to_canvas`, `get_upload_link`, `place_kept`, `arrange_canvas`, `get_canvas`, `get_snapshot`, `cut_parts`, `frankenstein_page`, `remix_frankenstein`, `update_frankenstein`, `extract_palette`, `reconcile_direction`, `export_kit`, `delete_canvas`, `send_feedback`.
+`ping`, `get_playbook`, `pick_taste`, `bend_brief`, `search_references`, `rate_references`, `rate_directions`, `new_canvas`, `open_canvas`, `add_to_canvas`, `get_upload_link`, `check_draft`, `place_kept`, `arrange_canvas`, `get_canvas`, `get_snapshot`, `cut_parts`, `frankenstein_page`, `remix_frankenstein`, `update_frankenstein`, `extract_palette`, `reconcile_direction`, `export_kit`, `delete_canvas`, `send_feedback`, `get_more_tools`.
 
 - `ping` checks the connection and names the oldest plugin version the server supports (`minPlugin`).
 - The server also has `get_playbook`, which serves the same playbooks to connector clients that have no plugin. The plugin never calls it: it reads its bundled copy.
@@ -140,6 +140,7 @@ From 3 up, a direction can own the whole page layout. Work screens (dashboards, 
 - `pick_taste` shows up to 9 curated screens (different looks, light and dark both) from the reference index so you can choose a look by pointing; with a board they go in a "Pick your look" section. Tell the agent the numbers you liked and disliked; it passes the matching ids and gets back ranked style words, ground, mood, density and any clashes, which the agent uses as your taste. It uses no AI and no search quota, and stores no images.
 - `get_upload_link` returns a short-lived upload link for one screenshot of your own draft, so a draft can go on the board; the image is your own build, never a reference.
 - `send_feedback` sends your rating (love, ok or miss) with optional reasons, only when you give feedback; your own words and the board are sent only when you ask.
+- `get_more_tools` tells the GoBanana team when you asked for something no GoBanana tool can do, with personal details taken out; it names the closest tools.
 - `bend_brief` takes `platform` and up to 3 `pages`, and returns `wildSpots` when no pages are given.
 - `search_references` returns two zones, `ui` and `art`. Sources: UI galleries by platform, plus Pinterest, Dribbble, Behance and Awwwards. At most 2 results per studio, newer work first, UI kits dropped.
   - Website galleries: Lapa Ninja, Siteinspire, CSS Design Awards, landing.love, Unsection, Supahero, The FWA, Httpster, Dark Design.
