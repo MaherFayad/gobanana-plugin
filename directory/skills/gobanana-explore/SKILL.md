@@ -6,7 +6,7 @@ allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/tools/gb-shoot.mjs" *) Bash(node
 
 # GoBanana explore
 
-Plugin 0.12.1. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once with `plugin: "0.12.1"`; if its minPlugin is above 0.12.1, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
+Plugin 0.12.2. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once with `plugin: "0.12.2"`; if its minPlugin is above 0.12.2, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
 
 ## Always
 
@@ -16,7 +16,7 @@ Plugin 0.12.1. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobana
 4. Plain words, short sentences, no em dashes. One language, English unless the user asked for another.
 5. Directions: the user's count, else 3 (non-designer) or 6 (designer), each a different structure and product strategy that keeps every must-keep, each with its own curated hero.
 6. Never reuse a `recentIdeas` idea. Saved taste from an older board only after a yes; no dark default.
-7. End with rough screens (non-designers, or when asked), the canvas web link, then one question: "Which one should I finish?"
+7. End with rough screens (non-designers, or when asked) on ONE Claude Design canvas, the GoBanana canvas web link (no `open_canvas`), then one question: "Which one should I finish?"
 
 ## Playbooks and scripts
 

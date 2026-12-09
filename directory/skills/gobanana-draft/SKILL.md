@@ -6,7 +6,7 @@ allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/tools/gb-shoot.mjs" *) Bash(node
 
 # GoBanana draft
 
-Plugin 0.12.1. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once with `plugin: "0.12.1"`; if its minPlugin is above 0.12.1, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
+Plugin 0.12.2. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobanana__`, `mcp__GoBanana__`); with none, ask the user to connect the GoBanana connector (claude.ai connector settings, or `/mcp` in Claude Code). Call ping once with `plugin: "0.12.2"`; if its minPlugin is above 0.12.2, tell the user in one line to update (claude.ai: re-sync the org plugin; Claude Code: `/plugin update gobanana`).
 
 ## Always
 
@@ -16,7 +16,7 @@ Plugin 0.12.1. GoBanana tools may carry any prefix (`mcp__plugin_gobanana_gobana
 4. Plain words, no em dashes. One language, English unless the user asked for another.
 5. Hero craft; keeps lend a part each, never a near copy; no reference's wordmark, logo, copy, illustrations, photos or brand marks. Floor: WCAG 2.2 AA, body 16px or more; measure once before showing, with one look and fix pass.
 6. Must-keeps stay; taste only as given or confirmed; nothing invented. The user's named output wins.
-7. Build every pick in the same pass; a logo stops at 3 finalists to ask which to finish. Place each (`add_to_canvas { type: "build" }` with measure, fidelity and refsUsed: hero and every keep), show each screenshot in the chat; 2+ drafts: ONE Claude Design canvas; then the canvas web link and one question.
+7. Build every pick in the same pass; a logo stops at 3 finalists to ask which to finish. Place each (`add_to_canvas { type: "build" }` with measure, fidelity and refsUsed: hero and every keep), show each screenshot in the chat; drafts: ONE Claude Design canvas; then the canvas web link (no `open_canvas`), one question.
 
 ## Playbooks and scripts
 

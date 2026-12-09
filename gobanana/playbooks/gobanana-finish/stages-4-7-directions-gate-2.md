@@ -17,7 +17,7 @@ Run the explore flow as in Explore directions, on the same canvas: read playbook
 ## Gate 2: the Pick page
 
 1. **Publish the Pick page.** When the explore flow has a Pick page, use it. Otherwise, with the Artifact tool, publish one page: one card per kept direction with the same anatomy and equal weight (title and track, the idea sentence, mechanic, signature, its hero reference's link and look in one line, its rough screen, what it does on the Bananas pages, what it lends the Calm pages, honest risk, its rare moment, refs as links), one "My pick" card that is never in the lead position, and the standing exit last (the category standard, played straight, never recommended). No reference image on the page: link to the board. Without the Artifact tool, write `design/gobanana/pick.html` and give its path.
-2. **Open the board** (`open_canvas`) and give its web link. Built pages later go on the same board as screenshots beside their direction (playbook `gobanana-draft/output-targets`, On the board).
+2. **Give the board's web link** in one line, no `open_canvas`. Built pages later go on the same board as screenshots beside their direction (playbook `gobanana-draft/output-targets`, On the board).
 3. **Write a short summary**, naming which routes are new and which existing ones the build will change, then **ask last,** with one AskUserQuestion call: "Which direction should I build?" with the pick, up to 2 other cards and the standing exit last as options (the user can type any card number, or "safer", "bolder" or "plain" to re-roll). A re-roll removes every direction already shown; after two re-rolls in a row, ask what quality is missing.
 
 Stop and wait. After the pick:

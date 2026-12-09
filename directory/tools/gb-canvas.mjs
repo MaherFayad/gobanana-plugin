@@ -1,8 +1,5 @@
-// gb-tools v28: the fetch tag.
-// gb-canvas: 2 or more drafts as ONE Claude Design canvas: writes <out>/project/ (canvas.json and one .dc.html artboard per draft).
-//   node gb-canvas.mjs <a.html> "<title a>" <b.html> "<title b>" [...] --title "<product>: N drafts" [--size 390x844] [--out <dir>]
-//   desk.html@1440x900: its own size (1024 wide or more: a page). Copied, never redesigned: CSS into <helmet>, body into <x-dc>,
-//   pictures as GB-UPLOAD-<n> until --fill <out> 1=/_blob/<id> [...], scripts listed as REBUILD.
+// gb-tools v29: the fetch tag.
+// gb-canvas: 1 or more drafts or roughs as ONE Claude Design canvas: writes <out>/project/ (canvas.json and one .dc.html artboard each).
 // Exit 0, 1 a draft missing or not convertible (FAIL with its line), 2 usage. Node only; installs nothing, fetches nothing.
 import { outDefault } from './gb-guard.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -14,7 +11,7 @@ const RAW = new Set(['script', 'style', 'textarea', 'title', 'noscript']);
 const BANNED = new Set(['iframe', 'object', 'embed', 'frame', 'frameset', 'portal']);
 const FILES = /\.(png|jpe?g|gif|webp|svg|woff2?|ttf|otf)$/i;
 const FONTS = /^https:\/\/fonts\.googleapis\.com\/css2\?/;
-export const pageTitle = t=>{ const m = /^(.+?):\s*\d+\s+drafts?$/i.exec(t.trim()); return m ? `${m[1]} drafts` : t.trim(); };
+export const pageTitle = t=>{ const m = /^(.+?):\s*\d+\s+(drafts?|directions?)$/i.exec(t.trim()); return m ? `${m[1]} ${m[2].toLowerCase().replace(/s?$/, 's')}` : t.trim(); };
 export const slug = s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'draft';
 const q = s=>String(s).replace(/&(?!(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, '&amp;').replace(/"/g, '&quot;');
 const lineAt = (s, i)=>s.slice(0, i).split('\n').length;
@@ -169,7 +166,7 @@ export function build(argv){
 const opt = n=>{ const i = argv.indexOf(`--${n}`); if(i < 0) return null; const v = argv[i + 1]; argv.splice(i, 2); return v ?? ''; };
 const title = opt('title'), sz = opt('size'), outGiven = opt('out');
 const def = sz == null ? [390, 844] : size(sz);
-if(!title || !def || argv.length % 2 || argv.length < 4) return { code: 2, err: `2 or more drafts, each with its title, and --title\n${USAGE}` };
+if(!title || !def || argv.length % 2 || argv.length < 2) return { code: 2, err: `1 or more drafts, each with its title, and --title\n${USAGE}` };
 const root = resolve(outGiven || outDefault('canvas')), drafts = [];
 for(let i = 0; i < argv.length; i += 2){ const [f, s] = argv[i].split(/@(?=\d+x\d+$)/), t = argv[i + 1].trim();
 const wh = s ? size(s) : def; if(!t || !wh) return { code: 2, err: `${argv[i]}: no title or a bad size\n${USAGE}` };

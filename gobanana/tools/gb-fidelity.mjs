@@ -1,4 +1,4 @@
-// gb-tools v28: the fetch tag.
+// gb-tools v29: the fetch tag.
 // gb-fidelity: a draft against its hero, pixels and the DOM only, no AI; the hero and refs are read in memory
 // hero-led (owner M): the hero sets the base; a near copy of any one reference FAILs
 import { guard, outDefault, playwright, settle } from './gb-guard.mjs';

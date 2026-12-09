@@ -1,12 +1,10 @@
 # GoBanana reply and cards
 
-**Every reply that shows work** (roughs, drafts, the look, the intake): the work, one line per item, then the ask, nothing else: no rules, no process, no checks that passed. **The ask:** with a question tool (AskUserQuestion in Claude Code and Cowork, or any tool that shows choices), every question goes through it, never as text: short options, the recommended first, marked "(Recommended)". No such tool: the last line alone, starting "Needed from you:". Just go, never ask or a subagent: no question.
+**Every reply that shows work** (roughs, drafts, the look, the intake): the work, one line per item, then the ask, nothing else: no restated brief, no rules, no process, no checks that passed. **The ask:** with a question tool (AskUserQuestion in Claude Code and Cowork, or any tool that shows choices), every question goes through it, never as text: short options, the recommended first, marked "(Recommended)". No such tool: the last line alone, starting "Needed from you:". Just go, never ask or a subagent: no question.
 
-Show each rough's screenshot in the chat first (when there are roughs: the Concept door, or when asked), then the board once, then the directions as short cards of equal weight: one card per direction, the number the user asked for (default 6; the Concept door shows one line per concept instead, playbook `gobanana-explore/concept-door`).
+## The board link
 
-## Open the board
-
-`open_canvas` with the `canvasId`; never count on it showing (Cowork shows nothing). Always give the web link: "Open the board here: <webUrl>".
+Always the web link, one line: "Board: <webUrl>". `open_canvas` only when the board is all you show (references, a moodboard, directions with no roughs) or the user asks; never after roughs or drafts; never count on it showing (Cowork shows nothing).
 
 - A video or GIF reference: say once that the web board plays it (hover, or tap its Video badge), and whether you saw its motion in gb-frames sheets or one still frame.
 - `share: true` on `open_canvas` only when the user asks to share the board; give its `shareUrl` and say anyone with the link can view it.
@@ -26,12 +24,12 @@ Numbers, not adjectives. No cards, no Worth questioning, no "Which one should I 
 
 ## Directions: the reply, in this order
 
-1. The board link.
+1. The links: the roughs' Design canvas, if any, and the board.
 2. One line: mode, platform, page, wildness; a static kind also names the deliverable and its size ("3 slides, 1920x1080 each").
 3. The assumptions line, if any ("Assumed: ...").
-4. The Space line: counts and the rut ("Space: 16 references (8 category, 5 adjacent, 3 outliers); most checkouts share a fare card over a white sheet with a blue pay button.").
-5. Worth questioning: up to 5 one-line items.
-6. The direction cards: Ship first, then Stretch, then Wild.
+4. The Space line: counts and the rut, one line.
+5. Worth questioning: up to 3 one-line items.
+6. Each direction (the Concept door: playbook `gobanana-explore/concept-door`), Ship first, then Stretch, then Wild. With roughs, one line each: `<n>. <title> (<track>): <the idea, 15 words at most>. Hero: [<title>](sourceUrl) (<site>).` (the card is on the board); without, the cards.
 7. The ask, always: **"Which one should I finish?"** (multi-select: "All", then the recommended card) and "Did any direction hit? (love, ok, miss)"; as text: "Needed from you: Which one should I finish? (card numbers, or all) Did any direction hit? (love, ok, miss)". Several numbers or "all": finish them all in one pass (playbook `gobanana-draft`, Every pick at once). A subagent, where nobody can answer, ends with its pick and one line why instead.
 
 ## The card
@@ -48,10 +46,8 @@ Fill this shape with the direction's own words.
 > Risk: <the honest risk>.
 > Refs: [<title>](sourceUrl) (<site>); art: [<title>](sourceUrl) (<site>) becomes <the UI part>
 
-- Every reference is written exactly as `[title](sourceUrl) (site)`.
 - No two cards share a skeleton line.
 - The `wild: true` direction adds ", wild card" in its brackets, and its Skeleton line says the layout follows the idea, not the hero.
 - A static kind's card drops Mechanic and Moment; Skeleton is the artboard's composition.
 - A winning challenger reads "(Stretch, challenger)". The card that took a raise adds its `RAISE from` line. The subtract card says what it removes in its Mechanic line (a static kind: its Skeleton line).
 - Never name a preset style (Vega, Nova, Maia, Lyra, Mira).
-- No prose paragraphs; the full spec is on the board.

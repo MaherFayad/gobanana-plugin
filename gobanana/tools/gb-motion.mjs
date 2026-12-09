@@ -1,4 +1,4 @@
-// gb-tools v28: the fetch tag.
+// gb-tools v29: the fetch tag.
 // gb-motion: an animation drawn by window.seek(t), rendered frame by frame, encoded, checked on the decoded MP4.
 //   node gb-motion.mjs <file.html> --size 1080x1920 --fps 30 --duration 6 --out <dir> [--kind logo|post|story|slide] [--loop] [--lockup lockup.png] [--reduced] [--fast] [--preview] [--css WxH]
 //   --fast: every 6th frame, fps printed (draft only). --preview: a short beat, no duration FAIL. --kind slide: no caption hold or blank first frame.

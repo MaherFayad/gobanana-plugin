@@ -1,4 +1,4 @@
-// gb-tools v28: the fetch tag.
+// gb-tools v29: the fetch tag.
 // node gb-probe.mjs <url|file.html> <outdir>: each keyboard stop at 390 (ring, label, covered) and page.under44 (tap targets)
 // node gb-probe.mjs <url|file.html> [outdir] --tap [--keys "ArrowRight,j"] [--viewport 390x844] [--at <ISO time>]: taps [data-mechanic-target],
 //   records the state change, a 4-frame strip per run (also reduced motion); FAIL mechanic-still when nothing changes

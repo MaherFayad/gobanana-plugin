@@ -4,9 +4,13 @@ Reference, load on demand: the reply after a draft, version or Finished page is 
 
 ## After showing work
 
-One line per draft (`<name>: <the idea>`; the wild card's `<name>, wild card: <the idea>`); a **To confirm:** line only when something is (sample pictures, names and figures, every fee, price, threshold or area not in CONTEXT.md, open FAILs, fixes not built, a rule collision); nothing else: no rules, no process but a refused check, once, no checks that passed. Any number you give says measured (a command printed it in this pass) or eyeballed (a model judged it); a check that did not run says "not measured". Then the ask: with a question tool (AskUserQuestion, or any tool that shows choices), one multi-select "Which ones hit?" (a draft each, at most 4 options; more drafts: group them) and one next-step question, short options, the recommended first; else the line "Needed from you: did they hit? (love, ok, miss for each) Next I can turn one into your design system and build it, or show 2 or 3 versions of one." Just go, never ask or a subagent: no question.
+After the screenshots, in this order; nothing else: no restated brief, no "what most pages do", no rules, no process but a refused check, once, no checks that passed.
 
-**The progress rail,** the last line of the reply's text, once: `Brief · Looks · Directions · Drafts · System · Build`, the current step in bold, then "Next:" and the one next action ("Brief · Looks · Directions · **Drafts** · System · Build. Next: keep the one that hit.").
+1. The Design canvas link (else the Artifact), the board's web link, the count and open FAILs at the sizes measured: "Canvas: <link> · Board: <webUrl> · 3 drafts, 0 open fails at 1440 and 390" (a FAIL named: "1 open fail: Tide, body 15px at 390"). Any number you give says measured (a command printed it in this pass) or eyeballed (a model judged it); a check that did not run says "not measured".
+2. **One line per draft,** in pick order: `<n>. <name>: <the idea, 15 words at most>. Hero: [<title>](sourceUrl) (<site>).` (the wild card: `<name>, wild card`). Look words only when no screenshot shows it.
+3. Then a **To confirm:** line only when something is (an assumption, sample pictures, names and figures, every fee, price, threshold or area not in CONTEXT.md, fixes not built, a rule collision).
+4. **The progress rail,** once: `Brief · Looks · Directions · Drafts · System · Build`, the step in bold, then the next action ("Brief · Looks · Directions · **Drafts** · System · Build. Next: keep the one that hit.").
+5. **The ask, last:** with a question tool (AskUserQuestion, or any tool that shows choices), one multi-select "Which ones hit?" (a draft each, at most 4 options; more drafts: group them) and one next-step question, short options, the recommended first; else the line "Needed from you: did they hit? (love, ok, miss for each) Next: your design system from one, or 2 or 3 versions of one." Just go, never ask or a subagent: no question.
 
 ## After a keep: the next step
 
