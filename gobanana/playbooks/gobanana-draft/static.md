@@ -25,6 +25,7 @@ See the hero and the keeps (`get_snapshot`, `detail: true`). The hero sets its p
 - **Two scripts:** when the brief or a must-keep names two (an Arabic and Latin wordmark), both are expected. Load an Arabic face (IBM Plex Sans Arabic, or the hero's class) in every weight you set, and put `lang` and `dir` on each span: `<span lang="ar" dir="rtl">`.
 - Pictures: playbook `gobanana-draft/pictures`, in the hero's kind; never flat shapes for a photo.
 - Motion comes after the placed still, offered once: playbook `gobanana-draft/motion-render`.
+- **Image tool** (a logo or post; one connected): asked for, or a yes to one line offered once at the pick or after the first draft ("I can also generate this with <tool>, your credits"): playbook `gobanana-draft/image-tool` first. Never offered in just go or a subagent; else build here.
 
 ## The floor on an artboard
 
