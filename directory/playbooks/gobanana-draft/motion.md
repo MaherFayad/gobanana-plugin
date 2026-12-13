@@ -98,3 +98,15 @@ One per draft, from the hero's motion reference: the `Signature moment:` line of
 - **No ffmpeg, a refused run or only a poster:** see it by its `posterUrl`, take what the still shows, and say "motion not analysed" under To confirm.
 
 Under reduced motion the end state shows at once. The reply names it once with its `sourceUrl`; the page, its code and its alt text never name the clip.
+
+## 9. Motion clips of the hero and keeps
+
+For the hero and the keeps only, never search results: `get_snapshot { itemIds, detail: true }` lists a curated Awwwards site's clips under `Motion:`, each a name and a video link.
+
+- **When:** the item has clips and the direction asks for movement (its words say motion, animation, interactive, scroll, transition or micro-interaction, or `tokens.mechanic.motion` is not `still`), or the build animates. Otherwise skip this section.
+- **Pick 1 or 2 clips** across the hero and keeps whose names fit the mechanic or the signature element ("Page Transition" for a route change, "Hover Microinteractions" for a card grid).
+- **With a shell:** per clip, `node "<T>/gb-frames.mjs" <video link> --frames 8 --max 600`: 8 frames spread evenly over the whole clip, tiled 4 by 2, at most 1600 px wide. Look at the sheet, then delete it with `rm <the sheet path it printed>`; gb-frames already deleted the video.
+- **Write one line per clip** before you build, beside section 8's line: what moves, the timing in ms, the easing feel and the trigger (load, scroll, hover, tap), for example "Page Transition: a black panel wipes up over the old page, about 600ms, strong ease out, on link tap". Build the mechanic in the direction's motion word with section 2's tokens, never a one to one copy.
+- **No shell (claude.ai chat) or a refused run:** use the clip names and the jury's animations score when shown; end the line with "from the clip names, not watched" and never say you watched it.
+
+Never upload, place, store or commit a clip, a sheet or a frame; the reply names each clip used with its video link beside the item's source link.
