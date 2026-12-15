@@ -39,6 +39,12 @@ npm install
 
 A Next.js app with Tailwind CSS v4 and shadcn/ui, with the GoBanana plugin turned on in `.claude/settings.json`. See `starter/README.md`.
 
+## GoBanana on Glama
+
+[![GoBanana MCP connector](https://glama.ai/mcp/connectors/io.github.MaherFayad/gobanana/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.MaherFayad/gobanana)
+
+On the [GoBanana Glama listing](https://glama.ai/mcp/connectors/io.github.MaherFayad/gobanana) you can see every tool, check the quality score and try the server online before you install it.
+
 ## What the plugin runs, sends and fetches
 
 - It connects to the GoBanana server (https://gobanana.fun/api/mcp?client=plugin, OAuth) and sends it your brief, the intake answers, your ratings and the boards you build; the server sends back references (links and metadata), directions, board data and export files.
